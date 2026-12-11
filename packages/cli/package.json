@@ -1,6 +1,6 @@
 {
   "name": "vidskim",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Portable CLI for searching Bilibili and YouTube videos and reading timestamped evidence",
   "license": "MIT",
   "type": "module",

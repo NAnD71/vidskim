@@ -23,6 +23,16 @@ function findExecutable(names, pathEnv) {
   return null
 }
 
+function getPathEnv(env) {
+  if (!env || typeof env !== "object") return ""
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === "path" && typeof value === "string" && value) {
+      return value
+    }
+  }
+  return ""
+}
+
 export function resolveMcpCommand(config, proxyScript, execPath = process.execPath) {
   if (jsRuntimePattern.test(String(execPath ?? ""))) {
     return [execPath, proxyScript]
@@ -30,7 +40,7 @@ export function resolveMcpCommand(config, proxyScript, execPath = process.execPa
   const names = process.platform === "win32"
     ? ["node.exe", "bun.exe"]
     : ["node", "bun"]
-  const runtime = findExecutable(names, config.environment?.PATH)
+  const runtime = findExecutable(names, getPathEnv(config.environment))
   if (runtime) {
     return [runtime, proxyScript]
   }
@@ -48,6 +58,12 @@ function configuration(options) {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(([, value]) => typeof value === "string"),
   )
+  const existingPath = getPathEnv(inherited)
+  for (const key of Object.keys(inherited)) {
+    if (key.toLowerCase() === "path" && key !== "PATH") {
+      delete inherited[key]
+    }
+  }
   const environment = {
     ...inherited,
     VIDSKIM_HOME: root,
@@ -65,7 +81,7 @@ function configuration(options) {
     XDG_CACHE_HOME: path.join(root, "cache", "xdg"),
     TORCH_HOME: path.join(root, "cache", "models", "torch"),
   }
-  environment.PATH = `${path.join(root, "bin")}${path.delimiter}${environment.PATH ?? ""}`
+  environment.PATH = `${path.join(root, "bin")}${path.delimiter}${existingPath}`
   return { root, python, environment }
 }
 

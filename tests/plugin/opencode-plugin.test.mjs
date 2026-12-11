@@ -94,14 +94,16 @@ test("resolveMcpCommand avoids compiled host execPath and falls back to portable
     [fakeConfig.python, "-m", "vidskim.mcp_server"],
   )
 
-  // With node on PATH (using current Node binary's dir), uses node + hot-reload proxy
-  const withNode = {
-    ...fakeConfig,
-    environment: { PATH: path.dirname(process.execPath) },
+  // With node on PATH (including Windows mixed-case `Path`), uses node + hot-reload proxy
+  for (const envObj of [
+    { PATH: path.dirname(process.execPath) },
+    { Path: path.dirname(process.execPath) },
+  ]) {
+    const withNode = { ...fakeConfig, environment: envObj }
+    const resolved = resolveMcpCommand(withNode, proxyScript, compiledHost)
+    assert.equal(resolved[1], proxyScript)
+    assert.match(path.basename(resolved[0]), /^(node|bun)(\.exe)?$/i)
   }
-  const resolved = resolveMcpCommand(withNode, proxyScript, compiledHost)
-  assert.equal(resolved[1], proxyScript)
-  assert.match(path.basename(resolved[0]), /^(node|bun)(\.exe)?$/i)
 })
 
 test("mcp-proxy hot-reloads worker when install-state.json changes without dropping host stdio", async () => {
