@@ -56,3 +56,38 @@ def test_mcp_startup_prunes_expired_sessions(tmp_path, monkeypatch):
     assert pruned["deleted"] == ["expired_ses"]
     remaining = {row["id"] for row in svc.store.list_sessions()}
     assert remaining == {"active_ses"}
+
+
+@pytest.mark.asyncio
+async def test_mcp_visual_read_returns_inline_image_content(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from vidskim import mcp_server
+
+    sheet_path = tmp_path / "contact-sheet.jpg"
+    Image.new("RGB", (126, 84), color=(40, 120, 200)).save(sheet_path, format="JPEG")
+
+    class FakeService:
+        async def read(self, **kwargs):
+            return {
+                "ok": True,
+                "kind": "visual",
+                "frames": [str(sheet_path)],
+                "contact_sheet": str(sheet_path),
+                "contact_sheet_grid": "3x3",
+            }
+
+        async def maybe_qr_login_url(self):
+            return None
+
+    monkeypatch.setattr(mcp_server, "_service", FakeService())
+    async with Client(mcp) as client:
+        res = await client.call_tool(
+            "vidskim_read",
+            {"video_id": "BV1xx", "kind": "visual", "start": 0, "end": 10},
+        )
+    content_types = [block.type for block in res.content]
+    assert "text" in content_types
+    assert "image" in content_types
+    assert res.structured_content["inline_image"] == "contact-sheet.jpg"
+    assert res.structured_content["contact_sheet_grid"] == "3x3"

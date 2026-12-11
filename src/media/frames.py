@@ -2,12 +2,14 @@
 
 - 64-bit dHash (Krawetz 2013) + Hamming distance filters near-duplicate consecutive
   frames (and unchanged RGB24 subtitle-ROI frames piped from ffmpeg) before OCR/vision.
-- 2x2 JPEG contact sheets amortize vision-model image tokens across up to 4 keyframes.
+- Patch-aligned JPEG contact sheets (2x1, 2x2, 3x2, 3x3; 1260px max edge aligned to
+  42px/28px/14px VLM patch grids) amortize image tokens across up to 9 keyframes.
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import time
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,62 @@ try:
     PIL_AVAILABLE = True
 except ImportError:  # pragma: no cover - optional in bare core venv
     PIL_AVAILABLE = False
+
+_ROI_PRESETS: dict[str, tuple[float, float, float, float]] = {
+    "top_left": (0.0, 0.0, 0.5, 0.5),
+    "top_right": (0.5, 0.0, 0.5, 0.5),
+    "bottom_left": (0.0, 0.5, 0.5, 0.5),
+    "bottom_right": (0.5, 0.5, 0.5, 0.5),
+    "center": (0.25, 0.25, 0.5, 0.5),
+    "top": (0.0, 0.0, 1.0, 0.5),
+    "bottom": (0.0, 0.5, 1.0, 0.5),
+    "left": (0.0, 0.0, 0.5, 1.0),
+    "right": (0.5, 0.0, 0.5, 1.0),
+}
+
+
+def parse_roi(roi: str | None) -> tuple[float, float, float, float] | None:
+    """Parse normalized ROI ('x,y,w,h' in [0,1]) or named preset into (x, y, w, h)."""
+    if roi is None:
+        return None
+    raw = str(roi).strip().lower()
+    if not raw:
+        return None
+    if raw in _ROI_PRESETS:
+        return _ROI_PRESETS[raw]
+    parts = [p.strip() for p in raw.split(",")]
+    if len(parts) != 4:
+        raise ValueError(
+            "ROI must be 'x,y,w,h' (normalized 0..1) or one of: "
+            + ", ".join(sorted(_ROI_PRESETS))
+        )
+    try:
+        x, y, w, h = (float(p) for p in parts)
+    except ValueError as error:
+        raise ValueError(f"Invalid numeric ROI: {roi}") from error
+    if not (0.0 <= x < 1.0 and 0.0 <= y < 1.0 and 0.05 <= w <= 1.0 and 0.05 <= h <= 1.0):
+        raise ValueError("ROI coordinates must satisfy 0<=x,y<1 and 0.05<=w,h<=1")
+    if x + w > 1.001 or y + h > 1.001:
+        raise ValueError("ROI box exceeds frame bounds (x+w and y+h must be <= 1.0)")
+    w = min(w, 1.0 - x)
+    h = min(h, 1.0 - y)
+    return (round(x, 4), round(y, 4), round(w, 4), round(h, 4))
+
+
+def _contact_sheet_grid(frame_count: int) -> tuple[int, int]:
+    """Choose compact (cols, rows) layout for 2..9 keyframes."""
+    if frame_count <= 2:
+        return 2, 1
+    if frame_count <= 4:
+        return 2, 2
+    if frame_count <= 6:
+        return 3, 2
+    return 3, 3
+
+
+def _align_down(value: int, step: int, minimum: int) -> int:
+    aligned = (value // step) * step
+    return max(minimum, aligned)
 
 
 def _dhash(image: Any, hash_size: int = 8) -> int:
@@ -46,22 +104,24 @@ def _sha256_file(path: Path) -> str:
 def build_contact_sheet(
     frame_paths: list[Path],
     output_path: Path,
-    max_edge: int = 1280,
+    max_edge: int = 1260,
 ) -> Path | None:
-    """Combine 2-4 frames into a single compact 2x2 (or 2x1) JPEG contact sheet."""
+    """Combine 2-9 frames into a patch-aligned JPEG contact sheet (2x1, 2x2, 3x2, or 3x3)."""
     if not PIL_AVAILABLE or len(frame_paths) < 2:
         return None
-    selected = frame_paths[:4]
+    selected = frame_paths[:9]
     opened: list[Any] = []
     try:
         for path in selected:
             img = Image.open(path).convert("RGB")
             opened.append(img)
-        cols = 2
-        rows = 1 if len(opened) <= 2 else 2
-        tile_w = max_edge // cols
+        cols, rows = _contact_sheet_grid(len(opened))
+        w_step = 42 // math.gcd(42, cols)
+        h_step = 42 // math.gcd(42, rows)
+        tile_w = _align_down(max_edge // cols, w_step, minimum=max(84, w_step))
         aspect = opened[0].height / max(opened[0].width, 1)
-        tile_h = max(120, min(int(tile_w * aspect), max_edge // rows))
+        raw_h = min(int(tile_w * aspect), max_edge // rows)
+        tile_h = _align_down(raw_h, h_step, minimum=max(126, h_step))
 
         sheet = Image.new("RGB", (tile_w * cols, tile_h * rows), color=(18, 18, 18))
         draw = ImageDraw.Draw(sheet)
@@ -94,15 +154,17 @@ def optimize_frames(
     max_frames: int = 4,
     hamming_threshold: int = 5,
     make_contact_sheet: bool = True,
-    max_edge: int = 1280,
+    max_edge: int = 1260,
 ) -> dict[str, Any]:
-    """Deduplicate near-identical consecutive frames and optionally build a 2x2 contact sheet."""
+    """Deduplicate near-identical consecutive frames and optionally build a patch-aligned contact sheet (up to 3x3)."""
     existing = [Path(p) for p in frame_paths if Path(p).exists()]
     if not existing:
         return {
             "frames": [],
             "dropped_duplicates": 0,
             "contact_sheet": None,
+            "contact_sheet_grid": None,
+            "contact_sheet_frames": 0,
             "dedup_method": "dhash" if PIL_AVAILABLE else "sha256",
         }
 
@@ -140,14 +202,23 @@ def optimize_frames(
         method = "sha256"
 
     contact_sheet_path: Path | None = None
+    contact_sheet_grid: str | None = None
+    contact_sheet_frames = 0
     if make_contact_sheet and len(kept) >= 2:
         sheet_file = output_dir / f"contact-sheet-{int(time.time() * 1000)}.jpg"
         contact_sheet_path = build_contact_sheet(kept, sheet_file, max_edge=max_edge)
+        if contact_sheet_path is not None:
+            sheet_count = min(len(kept), 9)
+            cols, rows = _contact_sheet_grid(sheet_count)
+            contact_sheet_grid = f"{cols}x{rows}"
+            contact_sheet_frames = sheet_count
 
     return {
         "frames": [str(path) for path in kept],
         "dropped_duplicates": dropped,
         "contact_sheet": str(contact_sheet_path) if contact_sheet_path else None,
+        "contact_sheet_grid": contact_sheet_grid,
+        "contact_sheet_frames": contact_sheet_frames,
         "dedup_method": method,
     }
 

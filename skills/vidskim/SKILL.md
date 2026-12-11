@@ -22,7 +22,7 @@ Pass a bare `BV` ID, `b23.tv` short link, Bilibili or YouTube URL, or `yt:<id>` 
 | `timeline` | Aligning speech, saved OCR/ASR, and comment timestamps | Pass `[start, end]` or `chunk=N`. |
 | `comments` | Checking errata, corrections, or community notes | If `sample_warning` is present, report it as a partial sample. |
 | `subtitle_ocr` | Burned-in subtitles in a short window (`<=180s`) | Requires `start`/`end` (max 300s). For `>180s` without subtitles, use `transcribe` or `vidskim_process`. |
-| `visual` | Verifying UI, charts, formulas, slides, or visual comparisons | Requires `start`/`end` (max 300s). **Inspect `contact_sheet` first**; open `frame_*.jpg` only if small text is unreadable. |
+| `visual` | Verifying UI, charts, formulas, slides, or visual comparisons | Requires `start`/`end` (max 300s). Packs up to 9 frames (`max_frames=6..9` for dense windows) into an inline `contact_sheet`; pass `roi="x,y,w,h"` or preset (`bottom_right`/`center`) to zoom fine details. |
 | `transcribe` | Public subtitles are missing and speech text is needed | Supports `start`/`end`; for long full-video ASR, prefer `vidskim_process(video_ids, depth="transcript")`. |
 
 ## Guardrails

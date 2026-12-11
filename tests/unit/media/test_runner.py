@@ -152,6 +152,68 @@ async def test_scan_hard_subtitles_change_gates_and_deduplicates_ocr(tmp_path, m
 
 
 @pytest.mark.asyncio
+async def test_visual_window_applies_roi_crop_and_rejects_invalid_roi(tmp_path, monkeypatch):
+    paths = Paths.resolve(tmp_path)
+    (paths.root / "bin").mkdir(parents=True, exist_ok=True)
+    bin_ext = ".exe" if os.name == "nt" else ""
+    (paths.root / "bin" / f"ffmpeg{bin_ext}").write_bytes(b"fake")
+    (paths.root / "bin" / f"yt-dlp{bin_ext}").write_bytes(b"fake")
+
+    runner = WatchRunner(paths, "session")
+    bad = await runner.read_window("https://example.com/v", 0, 10, 4, roi="not_a_roi")
+    assert bad["ok"] is False
+    assert bad["error"] == "invalid_roi"
+
+    clip_file = runner.media_dir / "clip-roi.mp4"
+    clip_file.write_bytes(b"fake-clip")
+
+    async def download_section(url, start, end, audio_only=False, timeout=120):
+        return clip_file
+
+    commands = []
+
+    async def fake_exec(cmd, timeout=300):
+        commands.append(cmd)
+        out_dir = Path(cmd[-1]).parent
+        if "scene_%02d.jpg" in cmd[-1]:
+            (out_dir / "scene_01.jpg").write_bytes(b"roi-scene-1")
+            (out_dir / "scene_02.jpg").write_bytes(b"roi-scene-2")
+            return 0, "", "[Parsed_showinfo_1] n:0 pts_time:2.0\n[Parsed_showinfo_1] n:1 pts_time:7.0\n"
+        return 0, "", ""
+
+    monkeypatch.setattr(runner, "_download_section", download_section)
+    monkeypatch.setattr(runner, "_exec", fake_exec)
+    monkeypatch.setattr("vidskim.media.asr.try_local_ocr", lambda frames: [])
+
+    res = await runner.read_window("https://example.com/v", 0, 10, 2, roi="bottom_right")
+    assert res["ok"] is True
+    assert res["roi"] == [0.5, 0.5, 0.5, 0.5]
+    assert any("crop=iw*0.5000:ih*0.5000:iw*0.5000:ih*0.5000," in " ".join(c) for c in commands)
+
+
+def test_strip_persistent_ocr_watermarks_removes_static_overlays():
+    from vidskim.media.asr import strip_persistent_ocr_watermarks
+
+    frames = [
+        ["B站@69岁牢二次元", "原曲：MyGO!!!!", "第一句歌词"],
+        ["3站@69岁牢二次元", "原曲：MyGO!!!!", "第二句歌词"],
+        ["B站@69岁牢二次", "原曲：MyGO!!!!", "第三句歌词"],
+        ["B站@69岁牢", "原曲：MyGO!!!!", "第四句歌词"],
+        ["B站@69", "第五句歌词"],
+        ["第六句歌词"],
+    ]
+    cleaned, stripped = strip_persistent_ocr_watermarks(frames)
+    assert len(stripped) == 2
+    assert cleaned == [["第一句歌词"], ["第二句歌词"], ["第三句歌词"], ["第四句歌词"], ["第五句歌词"], ["第六句歌词"]]
+
+    # Short windows (<5 frames) must not strip legitimate lingering subtitles.
+    short = [["固定提示", "字幕A"], ["固定提示", "字幕B"], ["固定提示", "字幕C"]]
+    cleaned_short, stripped_short = strip_persistent_ocr_watermarks(short)
+    assert stripped_short == []
+    assert cleaned_short == short
+
+
+@pytest.mark.asyncio
 async def test_visual_window_refuses_silent_full_download_for_long_video(tmp_path, monkeypatch):
     paths = Paths.resolve(tmp_path)
     (paths.root / "bin").mkdir(parents=True, exist_ok=True)

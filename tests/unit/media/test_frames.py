@@ -1,4 +1,6 @@
-from vidskim.media.frames import PIL_AVAILABLE, gate_roi_rgb_stream, optimize_frames
+import pytest
+
+from vidskim.media.frames import PIL_AVAILABLE, gate_roi_rgb_stream, optimize_frames, parse_roi
 
 
 def test_optimize_frames_deduplicates_identical_files(tmp_path):
@@ -88,3 +90,39 @@ def test_gate_roi_rgb_stream_uniformly_downsamples_across_full_window():
     assert timestamps[0] == 0.0
     assert timestamps[-1] == 22.0
     assert gated["covered_until"] == 22.0
+
+
+@pytest.mark.skipif(not PIL_AVAILABLE, reason="Pillow required for contact sheet tests")
+def test_optimize_frames_builds_patch_aligned_3x3_contact_sheet(tmp_path):
+    from PIL import Image, ImageDraw
+
+    files = []
+    for idx in range(9):
+        img = Image.new("RGB", (320, 180), color=(20, 20, 20))
+        draw = ImageDraw.Draw(img)
+        bx = (idx % 3) * 100 + 10
+        by = (idx // 3) * 55 + 10
+        draw.rectangle([bx, by, bx + 90, by + 45], fill=(240, 240, 240))
+        p = tmp_path / f"scene_{idx + 1:02d}_{idx * 10}s.jpg"
+        img.save(p)
+        files.append(p)
+
+    res = optimize_frames(files, output_dir=tmp_path / "out", max_frames=9, hamming_threshold=0)
+    assert len(res["frames"]) == 9
+    assert res["contact_sheet_grid"] == "3x3"
+    assert res["contact_sheet_frames"] == 9
+    assert res["contact_sheet"] is not None
+    with Image.open(res["contact_sheet"]) as sheet:
+        w, h = sheet.size
+    assert w == 1260
+    assert w % 42 == 0 and h % 42 == 0
+
+
+def test_parse_roi_presets_coordinates_and_validation():
+    assert parse_roi(None) is None
+    assert parse_roi("") is None
+    assert parse_roi("bottom_right") == (0.5, 0.5, 0.5, 0.5)
+    assert parse_roi("0.1, 0.2, 0.5, 0.4") == (0.1, 0.2, 0.5, 0.4)
+    for bad in ("0.9,0,0.5,0.5", "0,0,0.01,0.5", "bad", "0,0,1", "0,0,1,1;rm -rf"):
+        with pytest.raises(ValueError):
+            parse_roi(bad)

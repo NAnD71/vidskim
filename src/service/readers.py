@@ -186,6 +186,7 @@ class ReadMixin:
         start_seconds: float | None,
         end_seconds: float | None,
         max_frames: int,
+        roi: str | None = None,
         duration: float,
         detail: bool,
         started: float,
@@ -201,10 +202,18 @@ class ReadMixin:
             end_seconds,
             max_frames=max_frames,
             video_duration=duration,
+            roi=roi,
         )
         if vis.get("ok"):
             ocr_text = str(vis.get("report") or "").strip()
             ev_text = ocr_text or f"[visual frames at {int(start_seconds)}s-{int(end_seconds)}s: {len(vis.get('frames') or [])} frames]"
+            ev_meta: dict[str, Any] = {
+                "contact_sheet": vis.get("contact_sheet"),
+                "contact_sheet_grid": vis.get("contact_sheet_grid"),
+                "frames": vis.get("frames") or [],
+            }
+            if vis.get("roi"):
+                ev_meta["roi"] = vis["roi"]
             vis["evidence_id"] = self.store.add_evidence(
                 session_id,
                 video_id,
@@ -212,15 +221,13 @@ class ReadMixin:
                 ev_text,
                 start_seconds=start_seconds,
                 end_seconds=end_seconds,
-                meta={
-                    "contact_sheet": vis.get("contact_sheet"),
-                    "frames": vis.get("frames") or [],
-                },
+                meta=ev_meta,
             )
             if vis.get("contact_sheet") and len(vis.get("frames") or []) > 1:
+                grid = vis.get("contact_sheet_grid") or "2x2"
                 vis["visual_hint"] = (
-                    "Read contact_sheet (2x2 grid) first to save image tokens; "
-                    "only read individual frames if fine text/details are unreadable."
+                    f"Inspect contact_sheet ({grid} grid) first to save image tokens; "
+                    "only read individual frames or re-read with roi='...' if fine text/details are unreadable."
                 )
         return self._with_usage(vis, started, detail=detail)
 
@@ -395,6 +402,7 @@ class ReadMixin:
         end: float | int | str | None = None,
         max_chars: int = 6000,
         max_frames: int = 4,
+        roi: str | None = None,
         detail: bool = False,
         chunk: int | None = None,
     ) -> dict[str, Any]:
@@ -467,6 +475,7 @@ class ReadMixin:
                 start_seconds=start_seconds,
                 end_seconds=end_seconds,
                 max_frames=max_frames,
+                roi=roi,
                 duration=duration,
                 detail=detail,
                 started=started,

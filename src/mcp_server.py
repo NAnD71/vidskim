@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.tools.tool import ToolResult
+from fastmcp.utilities.types import Image as McpImage
+from mcp.types import TextContent
 
 from .jobs import ProcessManager
 from .paths import normalize_session_id
@@ -60,6 +65,27 @@ async def vidskim_open(
     )
 
 
+def _visual_tool_result(result: dict[str, Any]) -> dict[str, Any] | ToolResult:
+    """Attach the generated contact_sheet (or single frame) inline as MCP ImageContent."""
+    if not result.get("ok"):
+        return result
+    img_path = result.get("contact_sheet") or ((result.get("frames") or [None])[0])
+    if not img_path or not Path(img_path).is_file():
+        return result
+    try:
+        image_block = McpImage(path=img_path).to_image_content()
+    except Exception:
+        return result
+    payload = {**result, "inline_image": Path(img_path).name}
+    return ToolResult(
+        content=[
+            TextContent(type="text", text=json.dumps(payload, ensure_ascii=False)),
+            image_block,
+        ],
+        structured_content=payload,
+    )
+
+
 @mcp.tool
 async def vidskim_read(
     video_id: str,
@@ -70,11 +96,12 @@ async def vidskim_read(
     chunk: int | None = None,
     max_chars: int = 6000,
     max_frames: int = 4,
+    roi: str | None = None,
     detail: bool = False,
     session_id: str | None = None,
-) -> dict[str, Any]:
-    """Read targeted transcript (compact [MM:SS] text + coverage/topic chapters; pass chunk=N or detail=True), comments, unified multimodal timeline slice (timeline), zero-disk-IO bottom-ROI hard-subtitle OCR (subtitle_ocr, best for <=180s targeted windows; use transcribe/vidskim_process for >180s full-video speech), local transcription (transcribe), or a bounded visual window (visual; prefer reading contact_sheet before individual frames)."""
-    return await _with_qr_prompt(
+) -> Any:
+    """Read targeted transcript (compact [MM:SS] text + coverage/topic chapters; pass chunk=N or detail=True), comments, unified multimodal timeline slice (timeline), zero-disk-IO bottom-ROI hard-subtitle OCR (subtitle_ocr, best for <=180s targeted windows; use transcribe/vidskim_process for >180s full-video speech), local transcription (transcribe; supports targeted start/end windows), or a bounded visual window (visual; packs up to 9 frames into a patch-aligned 3x3 contact_sheet returned inline, optional roi='x,y,w,h' or preset like 'bottom_right'/'center' to zoom)."""
+    result = await _with_qr_prompt(
         await service().read(
             video_id=video_id,
             session_id=session_id,
@@ -85,9 +112,13 @@ async def vidskim_read(
             chunk=chunk,
             max_chars=max_chars,
             max_frames=max_frames,
+            roi=roi,
             detail=detail,
         )
     )
+    if kind == "visual":
+        return _visual_tool_result(result)
+    return result
 
 
 @mcp.tool

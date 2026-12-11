@@ -11,7 +11,7 @@ from ..bilibili.credentials import CredentialStore
 from ..paths import Paths
 from . import asr
 from .downloader import MediaDownloaderMixin, _format_time
-from .frames import gate_roi_rgb_stream, optimize_frames
+from .frames import gate_roi_rgb_stream, optimize_frames, parse_roi
 
 _SHOWINFO_PTS_RE = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?)")
 
@@ -45,6 +45,7 @@ class WatchRunner(MediaDownloaderMixin):
         max_frames: int,
         *,
         video_duration: float = 0.0,
+        roi: str | None = None,
     ) -> dict[str, Any]:
         if end <= start:
             return {"error": "invalid_window", "message": "end must be greater than start"}
@@ -53,6 +54,10 @@ class WatchRunner(MediaDownloaderMixin):
                 "error": "window_too_large",
                 "message": "A visual window is limited to 300 seconds; split the request by evidence need.",
             }
+        try:
+            roi_box = parse_roi(roi)
+        except ValueError as error:
+            return {"ok": False, "error": "invalid_roi", "message": str(error), "kind": "visual"}
         started = time.time()
         if not self.direct_media_available:
             return {
@@ -71,11 +76,15 @@ class WatchRunner(MediaDownloaderMixin):
             if acquire_err is not None or media is None:
                 return acquire_err or {"ok": False, "error": "clip_download_failed", "kind": "visual"}
 
-            sample_count = max(1, min(max_frames + 2, 8))
+            sample_count = max(1, min(max_frames + 3, 12))
             span = max(end - start, 1.0)
             frame_dir = self.session_dir / "artifacts" / f"vis-{int(started * 1000)}"
             frame_dir.mkdir(parents=True, exist_ok=True)
             ffmpeg = str(self.ffmpeg_path)
+            crop_prefix = ""
+            if roi_box is not None:
+                rx, ry, rw, rh = roi_box
+                crop_prefix = f"crop=iw*{rw:.4f}:ih*{rh:.4f}:iw*{rx:.4f}:ih*{ry:.4f},"
 
             scene_pattern = frame_dir / "scene_%02d.jpg"
             scene_cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "info", "-y"]
@@ -85,7 +94,7 @@ class WatchRunner(MediaDownloaderMixin):
             scene_cmd.extend(
                 [
                     "-vf",
-                    "select='gt(scene,0.28)',showinfo",
+                    f"{crop_prefix}select='gt(scene,0.28)',showinfo",
                     "-fps_mode",
                     "vfr",
                     "-frames:v",
@@ -129,7 +138,7 @@ class WatchRunner(MediaDownloaderMixin):
                         "-t",
                         str(round(span, 2)),
                         "-vf",
-                        f"fps={fps_rate}",
+                        f"{crop_prefix}fps={fps_rate}",
                         "-frames:v",
                         str(uniform_count),
                         "-q:v",
@@ -163,7 +172,7 @@ class WatchRunner(MediaDownloaderMixin):
             )
             asr.preload_ocr()
             ocr_lines = await asyncio.to_thread(asr.try_local_ocr, optimized["frames"])
-            return {
+            payload: dict[str, Any] = {
                 "ok": bool(optimized["frames"]),
                 "error": None if optimized["frames"] else "no_frames_extracted",
                 "kind": "visual",
@@ -174,12 +183,17 @@ class WatchRunner(MediaDownloaderMixin):
                 "frames": optimized["frames"],
                 "frames_dropped_duplicates": optimized["dropped_duplicates"],
                 "contact_sheet": optimized["contact_sheet"],
+                "contact_sheet_grid": optimized.get("contact_sheet_grid"),
+                "contact_sheet_frames": optimized.get("contact_sheet_frames", 0),
                 "dedup_method": optimized["dedup_method"],
                 "ocr": ocr_lines,
                 "report": "\n".join(ocr_lines)[:8000] if ocr_lines else "",
                 "elapsed_seconds": round(time.time() - started, 2),
                 **self._auth_meta(),
             }
+            if roi_box is not None:
+                payload["roi"] = list(roi_box)
+            return payload
         except TimeoutError as error:
             return {"ok": False, "error": "visual_timeout", "message": str(error), "kind": "visual"}
         except Exception as error:
