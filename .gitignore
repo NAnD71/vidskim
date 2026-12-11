@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.nox/
+dist/
+build/
+
+# Local development and runtime state
+opencode.json
+.vidskim-dev/
+.plugin-test-root/
+*.dpapi
+*.keyring
+*.db
+*.db-shm
+*.db-wal
+cache/
+data/
+logs/
+run/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

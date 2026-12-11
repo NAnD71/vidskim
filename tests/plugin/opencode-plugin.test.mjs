@@ -1,0 +1,176 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { mkdir, rm, writeFile } from "node:fs/promises"
+import path from "node:path"
+import readline from "node:readline"
+import test from "node:test"
+
+import plugin, { reconcileEvent } from "../../integrations/opencode/index.js"
+
+const root = path.resolve(".plugin-test-root")
+
+test("OpenCode plugin registers MCP and injects only vidskim session IDs", async () => {
+  await rm(root, { recursive: true, force: true })
+  const skillDirectory = path.join(root, "app", "skills", "vidskim")
+  await mkdir(skillDirectory, { recursive: true })
+  await writeFile(path.join(skillDirectory, "SKILL.md"), "# test skill")
+  let mcp
+  let before
+  let skill
+  const ctx = {
+    options: { root },
+    mcp: { transform: async (callback) => callback({ set: (_name, value) => { mcp = value } }) },
+    tool: { hook: async (name, callback) => { assert.equal(name, "execute.before"); before = callback } },
+    skill: { transform: async (callback) => callback({ add: (value) => { skill = value } }) },
+    event: {
+      subscribe: async function* () {
+        await new Promise(() => {})
+      },
+    },
+  }
+  const dispose = await plugin.setup(ctx)
+  assert.equal(mcp.type, "local")
+  assert.equal(mcp.environment.VIDSKIM_HOME, root)
+  assert.equal(mcp.command[0], process.execPath)
+  assert.equal(mcp.command[1], path.join(root, "app", "integrations", "opencode", "mcp-proxy.mjs"))
+  assert.ok(mcp.environment.PATH.startsWith(`${path.join(root, "bin")}${path.delimiter}`))
+  assert.equal(mcp.environment.TMPDIR, path.join(root, "cache", "temp"))
+  assert.equal(skill.id, "vidskim")
+
+  const input = { source: "BV1234567890" }
+  before({ tool: "vidskim_vidskim_open", input, sessionID: "ses_123" })
+  assert.equal(input.session_id, "ses_123")
+  const unrelated = {}
+  before({ tool: "read", input: unrelated, sessionID: "ses_123" })
+  assert.equal(unrelated.session_id, undefined)
+  const processInput = { video_ids: ["BV1234567890"] }
+  before({ tool: "vidskim_vidskim_process", input: processInput, sessionID: "ses_123" })
+  assert.equal(processInput.session_id, "ses_123")
+  const planInput = { video_id: "BV1234567890_p1" }
+  before({ tool: "vidskim_vidskim_plan", input: planInput, sessionID: "ses_123" })
+  assert.equal(planInput.session_id, "ses_123")
+  const attemptedCrossSession = { session_id: "explicit-other-session" }
+  before({ tool: "vidskim_read", input: attemptedCrossSession, sessionID: "ses_123" })
+  assert.equal(attemptedCrossSession.session_id, "ses_123")
+  dispose()
+  await rm(root, { recursive: true, force: true })
+})
+
+test("lifecycle events map to exact delete and fork management calls", async () => {
+  const calls = []
+  const run = async (_config, arguments_) => calls.push(arguments_)
+  await reconcileEvent(
+    { type: "session.deleted", data: { sessionID: "ses_deleted" } },
+    {},
+    run,
+  )
+  await reconcileEvent(
+    {
+      type: "session.forked",
+      data: { parentID: "ses_parent", sessionID: "ses_child" },
+    },
+    {},
+    run,
+  )
+  assert.deepEqual(calls, [
+    ["session", "delete", "ses_deleted", "--yes"],
+    ["session", "fork", "ses_parent", "ses_child"],
+  ])
+})
+
+test("mcp-proxy hot-reloads worker when install-state.json changes without dropping host stdio", async () => {
+  const proxyRoot = path.resolve(".proxy-test-root")
+  await rm(proxyRoot, { recursive: true, force: true })
+  await mkdir(proxyRoot, { recursive: true })
+  const statePath = path.join(proxyRoot, "install-state.json")
+  await writeFile(statePath, JSON.stringify({ version: 2, updatedAt: "v1" }))
+
+  const fakeWorker = path.join(proxyRoot, "fake-worker.mjs")
+  await writeFile(
+    fakeWorker,
+    [
+      'import readline from "node:readline"',
+      'const rl = readline.createInterface({ input: process.stdin })',
+      'rl.on("line", (line) => {',
+      '  const msg = JSON.parse(line)',
+      '  if (msg.method === "initialize") {',
+      '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: {} } }) + "\\n")',
+      '  } else if (msg.method === "tools/call") {',
+      '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { pid: process.pid } }) + "\\n")',
+      '  }',
+      '})',
+    ].join("\n"),
+  )
+
+  const proxyScript = path.resolve("integrations/opencode/mcp-proxy.mjs")
+  const child = spawn(process.execPath, [proxyScript], {
+    env: {
+      ...process.env,
+      VIDSKIM_HOME: proxyRoot,
+      VIDSKIM_PROXY_POLL_MS: "60000",
+      VIDSKIM_PROXY_WORKER_CMD: JSON.stringify([process.execPath, fakeWorker]),
+    },
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+
+  const messages = []
+  const waiters = []
+  const rl = readline.createInterface({ input: child.stdout })
+  rl.on("line", (line) => {
+    const parsed = JSON.parse(line)
+    messages.push(parsed)
+    for (let i = waiters.length - 1; i >= 0; i--) {
+      if (waiters[i].pred(parsed)) {
+        const { resolve } = waiters.splice(i, 1)[0]
+        resolve(parsed)
+      }
+    }
+  })
+
+  const waitFor = (pred, timeoutMs = 8000) => {
+    const hit = messages.find(pred)
+    if (hit) return Promise.resolve(hit)
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout waiting for proxy message")), timeoutMs)
+      waiters.push({
+        pred,
+        resolve: (val) => {
+          clearTimeout(timer)
+          resolve(val)
+        },
+      })
+    })
+  }
+
+  try {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`)
+    await waitFor((m) => m.id === 1)
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`)
+
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: {} })}\n`)
+    const res1 = await waitFor((m) => m.id === 2)
+    const pid1 = res1.result.pid
+    assert.ok(pid1 > 0)
+
+    // Simulate `vidskim update` writing a new install-state.json
+    await new Promise((r) => setTimeout(r, 30))
+    await writeFile(statePath, JSON.stringify({ version: 2, updatedAt: "v2-updated-longer" }))
+
+    // Next tool call should seamlessly hot-reload the worker and emit tools/list_changed
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: {} })}\n`)
+    const listChanged = await waitFor((m) => m.method === "notifications/tools/list_changed")
+    const res2 = await waitFor((m) => m.id === 3)
+    assert.equal(listChanged.method, "notifications/tools/list_changed")
+    assert.notEqual(res2.result.pid, pid1)
+  } finally {
+    child.stdin.end()
+    await new Promise((resolve) => {
+      child.once("exit", resolve)
+      setTimeout(() => {
+        child.kill("SIGKILL")
+        resolve()
+      }, 2000)
+    })
+    await rm(proxyRoot, { recursive: true, force: true })
+  }
+})

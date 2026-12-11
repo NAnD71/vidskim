@@ -1,0 +1,2 @@
+# POSIX installers and smoke tests must remain runnable from WSL on Windows checkouts.
+*.sh text eol=lf

@@ -1,0 +1,125 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install ".[dev]"
+      - run: python -m pytest tests/unit tests/integration
+      - run: python -m ruff check src tests scripts/benchmark.py noxfile.py
+      - run: node --test tests/plugin/opencode-plugin.test.mjs tests/plugin/npm-cli.test.mjs
+
+  publish:
+    if: github.repository == 'NAnD71/vidskim' && !github.event.repository.private
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH_NPM: ${{ secrets.NPM_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build release archives, Python distributions, and npm CLI tarball
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          STAGE="release-stage/vidskim-${TAG}"
+          mkdir -p "$STAGE" release-assets
+          cp -R pyproject.toml README.md README.zh-CN.md LICENSE src skills integrations scripts packages "$STAGE/"
+          tar -czf "release-assets/vidskim-${TAG}.tar.gz" -C release-stage "vidskim-${TAG}"
+          cp "release-assets/vidskim-${TAG}.tar.gz" "release-assets/vidskim-src.tar.gz"
+          (cd release-stage && zip -rq "../release-assets/vidskim-${TAG}.zip" "vidskim-${TAG}")
+          cp "release-assets/vidskim-${TAG}.zip" "release-assets/vidskim-src.zip"
+          cp scripts/install.sh release-assets/install.sh
+          cp scripts/install.ps1 release-assets/install.ps1
+          python -m pip install build
+          python -m build --outdir release-assets
+          node -e '
+            const fs = require("fs");
+            const p = "packages/cli/package.json";
+            const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
+            pkg.version = process.argv[1];
+            fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
+          ' "$VERSION"
+          npm pack ./packages/cli --pack-destination release-assets
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+
+      - name: Publish npm CLI wrapper (optional when NPM_TOKEN is configured)
+        if: env.PUBLISH_NPM == 'true'
+        working-directory: packages/cli
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: vidskim ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ### Quick Install
+
+            **npm / npx (when the matching CLI version is published to npm):**
+            ```bash
+            # Global CLI wrapper + interactive TUI setup
+            npm i -g vidskim
+            vidskim install
+
+            # One-shot non-interactive / agent-friendly install
+            npx -y vidskim install --yes
+            ```
+
+            **Linux / macOS (no Node.js required):**
+            ```bash
+            curl -fsSL https://github.com/NAnD71/vidskim/releases/download/${{ steps.meta.outputs.tag }}/install.sh | bash -s -- --version ${{ steps.meta.outputs.tag }} --yes
+            ```
+
+            **Windows PowerShell (no Node.js required):**
+            ```powershell
+            $env:VIDSKIM_VERSION = "${{ steps.meta.outputs.tag }}"; irm https://github.com/NAnD71/vidskim/releases/download/${{ steps.meta.outputs.tag }}/install.ps1 | iex
+            ```
+
+            After installing, manage everything with `vidskim setup`, `vidskim update`, `vidskim doctor`, `vidskim login`, and `vidskim uninstall`.
+          files: |
+            release-assets/*

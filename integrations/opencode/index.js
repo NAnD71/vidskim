@@ -1,0 +1,123 @@
+import { execFile } from "node:child_process"
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+import { promisify } from "node:util"
+
+const execute = promisify(execFile)
+const toolNames = /vidskim_(open|read|plan|assess|finish|ask|search|process|status|cancel|jobs)$/
+
+function configuration(options) {
+  const root = path.resolve(String(options?.root ?? ""))
+  if (!options?.root || !path.isAbsolute(root)) {
+    throw new Error("vidskim requires an absolute options.root")
+  }
+  const python = process.platform === "win32"
+    ? path.join(root, "runtime", "venv", "Scripts", "python.exe")
+    : path.join(root, "runtime", "venv", "bin", "python")
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([, value]) => typeof value === "string"),
+  )
+  const environment = {
+    ...inherited,
+    VIDSKIM_HOME: root,
+    PYTHONUTF8: "1",
+    PYTHONIOENCODING: "utf-8",
+    PYTHONPYCACHEPREFIX: path.join(root, "cache", "pyc"),
+    PIP_CACHE_DIR: path.join(root, "cache", "pip"),
+    UV_CACHE_DIR: path.join(root, "cache", "uv"),
+    TEMP: path.join(root, "cache", "temp"),
+    TMP: path.join(root, "cache", "temp"),
+    TMPDIR: path.join(root, "cache", "temp"),
+    HF_HOME: path.join(root, "cache", "models", "hf"),
+    HF_HUB_CACHE: path.join(root, "cache", "models", "hf", "hub"),
+    HUGGINGFACE_HUB_CACHE: path.join(root, "cache", "models", "hf", "hub"),
+    XDG_CACHE_HOME: path.join(root, "cache", "xdg"),
+    TORCH_HOME: path.join(root, "cache", "models", "torch"),
+  }
+  environment.PATH = `${path.join(root, "bin")}${path.delimiter}${environment.PATH ?? ""}`
+  return { root, python, environment }
+}
+
+async function manage(config, arguments_) {
+  await execute(config.python, ["-m", "vidskim.cli", ...arguments_], {
+    cwd: config.root,
+    env: config.environment,
+    windowsHide: true,
+    timeout: 300000,
+    maxBuffer: 1024 * 1024,
+  })
+}
+
+export async function reconcileEvent(event, config, run = manage) {
+  if (event.type === "session.deleted") {
+    await run(config, ["session", "delete", event.data.sessionID, "--yes"])
+  } else if (event.type === "session.forked") {
+    await run(config, [
+      "session",
+      "fork",
+      event.data.parentID,
+      event.data.sessionID,
+    ])
+  }
+}
+
+export default {
+  id: "vidskim",
+  async setup(ctx) {
+    const config = configuration(ctx.options)
+    await ctx.mcp.transform((editor) => {
+      const proxyScript = path.join(config.root, "app", "integrations", "opencode", "mcp-proxy.mjs")
+      editor.set("vidskim", {
+        type: "local",
+        command: [process.execPath, proxyScript],
+        cwd: config.root,
+        environment: config.environment,
+        pool: true,
+        timeout: { startup: 60000, catalog: 60000, execution: 3600000 },
+        disabled: false,
+      })
+    })
+
+    await ctx.tool.hook("execute.before", (event) => {
+      if (!toolNames.test(String(event?.tool ?? ""))) return
+      if (!event.input || typeof event.input !== "object" || Array.isArray(event.input)) return
+      const sessionID = event.sessionID ?? event.context?.sessionID
+      if (sessionID) event.input.session_id = sessionID
+    })
+
+    try {
+      const skillPath = path.join(config.root, "app", "skills", "vidskim", "SKILL.md")
+      const content = await readFile(skillPath, "utf8")
+      await ctx.skill.transform((editor) => {
+        editor.add({
+          id: "vidskim",
+          name: "vidskim",
+          description: "Search Bilibili and YouTube videos and read timestamped evidence with session-scoped cleanup.",
+          path: skillPath,
+          content,
+        })
+      })
+    } catch (error) {
+      console.error("vidskim skill registration failed", error)
+    }
+
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        for await (const event of ctx.event.subscribe({
+          types: ["session.deleted", "session.forked"],
+          signal: controller.signal,
+        })) {
+          try {
+            await reconcileEvent(event, config)
+          } catch (error) {
+            console.error(`vidskim ${event.type} cache reconciliation failed`, error)
+          }
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) console.error("vidskim event subscription failed", error)
+      }
+    })()
+    return () => controller.abort()
+  },
+}

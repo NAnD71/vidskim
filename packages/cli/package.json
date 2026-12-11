@@ -1,0 +1,34 @@
+{
+  "name": "vidskim",
+  "version": "0.1.0",
+  "description": "Portable CLI for searching Bilibili and YouTube videos and reading timestamped evidence",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "vidskim": "./bin/vidskim.mjs"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "keywords": [
+    "bilibili",
+    "mcp",
+    "opencode",
+    "claude-code",
+    "cursor",
+    "codex",
+    "whisper",
+    "ocr"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NAnD71/vidskim.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/NAnD71/vidskim",
+  "dependencies": {}
+}

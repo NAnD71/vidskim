@@ -1,0 +1,8 @@
+{
+  "name": "vidskim-opencode-lifecycle",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  }
+}
