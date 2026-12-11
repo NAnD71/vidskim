@@ -94,23 +94,26 @@ class SearchMixin:
 
         if platform in {"youtube", "all"}:
             yt_client = self._youtube_client(session_id)
+            yt_params = inspect.signature(yt_client.search_videos).parameters
+            yt_supports_recency = "recency" in yt_params
             yt_plan: list[tuple[str, str | None]] = [(query, None)]
-            if recency != "any":
-                yt_plan.append((query, "pubdate"))
             for extra in variants[1:3]:
                 yt_plan.append((extra, None))
 
             async def fetch_yt(text: str, order: str | None):
                 try:
+                    yt_kwargs: dict[str, Any] = {"page": page, "limit": 20, "order": order}
+                    if yt_supports_recency:
+                        yt_kwargs["recency"] = recency
                     items = await asyncio.wait_for(
-                        yt_client.search_videos(text, session_id, page=page, limit=20, order=order),
+                        yt_client.search_videos(text, session_id, **yt_kwargs),
                         timeout=25,
                     )
-                    return text, f"youtube:{order or 'relevance'}", items, None
+                    return text, f"youtube:{recency if recency != 'any' else (order or 'relevance')}", items, None
                 except Exception as error:
                     return (
                         text,
-                        f"youtube:{order or 'relevance'}",
+                        f"youtube:{recency if recency != 'any' else (order or 'relevance')}",
                         [],
                         {"platform": "youtube", "query": text, "order": order or "relevance", "message": str(error)},
                     )
@@ -137,7 +140,10 @@ class SearchMixin:
                         pub_ts = float(pub)
                     except (TypeError, ValueError):
                         pub_ts = 0.0
-                    if pub_ts <= 0 or pub_ts < min_pub_ts:
+                    if pub_ts > 0:
+                        if pub_ts < min_pub_ts:
+                            continue
+                    elif not item.get("_recency_verified"):
                         continue
                 # Reciprocal Rank Fusion (Cormack et al., SIGIR 2009), k=60
                 rrf_inc = 1.0 / (60.0 + rank)

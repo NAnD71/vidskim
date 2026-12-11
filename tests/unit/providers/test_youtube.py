@@ -13,6 +13,7 @@ from vidskim.paths import Paths
 from vidskim.providers import detect_platform, extract_youtube_id
 from vidskim.providers.youtube import (
     YouTubeClient,
+    _candidate_subtitle_tracks,
     extract_heatmap_spikes,
     parse_json3_subtitles,
     parse_vtt_subtitles,
@@ -212,3 +213,91 @@ def test_service_youtube_open_plan_and_search(tmp_path: Path, monkeypatch: pytes
     sources = {c["source"] for c in plan_res["candidates"]}
     assert "transcript" in sources
     assert "heatmap_spike" in sources
+
+
+def test_youtube_subtitle_candidates_prefer_original_non_translated_tracks():
+    auto_captions = {
+        "zh-Hans": [
+            {"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=abc&lang=en&tlang=zh-Hans&fmt=json3"},
+        ],
+        "en": [
+            {"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=abc&lang=en&fmt=json3"},
+            {"ext": "vtt", "url": "https://www.youtube.com/api/timedtext?v=abc&lang=en&fmt=vtt"},
+        ],
+    }
+    candidates = _candidate_subtitle_tracks({}, auto_captions, video_language="en")
+    assert candidates[0][0] == "en"
+    assert "tlang=" not in candidates[0][2]
+    assert candidates[-1][0] == "zh-Hans"
+    assert "tlang=zh-Hans" in candidates[-1][2]
+
+
+def test_youtube_recency_uses_sp_filter_and_keeps_verified_items_without_timestamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    paths = Paths.resolve(tmp_path / "portable")
+    svc = VidSkimService(paths)
+    seen_args: list[list[str]] = []
+
+    class CaptureYTClient(YouTubeClient):
+        async def _run_ytdlp_json(self, args: list[str], *, timeout: float = 25.0) -> dict[str, Any]:
+            seen_args.append(args)
+            return {
+                "entries": [
+                    {
+                        "id": "IkKm7elB3k4",
+                        "title": "Voxel Greedy Meshing 2026",
+                        "channel": "Dev",
+                        "duration": 600,
+                        "view_count": 10000,
+                        "timestamp": None,
+                        "upload_date": None,
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(svc, "_youtube_client", lambda sid: CaptureYTClient(paths))
+    res = asyncio.run(svc.search("voxel greedy meshing", session_id="ses_rec", platform="youtube", recency="year", probe=0))
+    assert res["status"] == "ok"
+    assert res["result_count"] == 1
+    assert res["results"][0]["video_id"] == "yt_IkKm7elB3k4"
+    assert any("sp=EgQIBRAB" in " ".join(a) for a in seen_args)
+    assert not any("ytsearchdate" in " ".join(a) for a in seen_args)
+
+
+def test_read_empty_transcript_includes_status_and_next_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    paths = Paths.resolve(tmp_path / "portable")
+    svc = VidSkimService(paths)
+
+    class EmptySubYTClient(YouTubeClient):
+        async def metadata(self, yt_id: str, session_id: str, *, include_comments: bool = False) -> dict[str, Any]:
+            return {
+                "id": f"yt_{yt_id}",
+                "platform": "youtube",
+                "bvid": f"yt_{yt_id}",
+                "external_id": yt_id,
+                "aid": None,
+                "cid": None,
+                "page": 1,
+                "page_count": 1,
+                "pages_summary": [],
+                "title": "No Subtitles Video",
+                "part_title": "",
+                "description": "",
+                "duration": 180,
+                "owner": "Creator",
+                "typename": "Education",
+                "published_at": 1750000000.0,
+                "url": f"https://www.youtube.com/watch?v={yt_id}",
+                "copyright": 1,
+                "stat": {"view": 1000, "like": 10, "coin": 0, "favorite": 0, "reply": 0},
+                "chapters": [],
+                "heatmap": [],
+                "_yt_subtitles": {},
+                "_yt_auto_captions": {},
+                "_yt_comments": [],
+            }
+
+    monkeypatch.setattr(svc, "_youtube_client", lambda sid: EmptySubYTClient(paths))
+    res = asyncio.run(svc.read("yt:dQw4w9WgXcQ", kind="transcript", session_id="ses_empty"))
+    assert res["returned_segments"] == 0
+    assert res["transcript_status"] == "no_public_subtitle"
+    assert "transcribe" in res["next_step"]

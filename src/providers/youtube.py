@@ -13,6 +13,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, quote_plus, urlparse
 
 import httpx
 
@@ -189,21 +190,56 @@ def extract_heatmap_spikes(
     return out
 
 
-def _pick_subtitle_track(
+_YT_RECENCY_SP: dict[str, str] = {
+    "day": "EgQIAhAB",
+    "week": "EgQIAxAB",
+    "month": "EgQIBBAB",
+    "year": "EgQIBRAB",
+}
+_YT_SORT_DATE_SP = "CAI%253D"
+
+
+def _is_translated_track_url(url: str) -> bool:
+    try:
+        return "tlang" in parse_qs(urlparse(url).query)
+    except Exception:
+        return "tlang=" in url
+
+
+def _candidate_subtitle_tracks(
     subtitles: dict[str, Any] | None,
     auto_captions: dict[str, Any] | None,
-) -> tuple[str, str, str, bool] | None:
-    """Select best (lang, ext, url, is_auto) preferring manual captions and json3/vtt."""
-    preferred_langs = ("zh-Hans", "zh-CN", "zh", "zh-Hant", "en", "en-US", "en-GB", "en-orig")
+    *,
+    video_language: str | None = None,
+) -> list[tuple[str, str, str, bool]]:
+    """Return prioritized (lang, ext, url, is_auto) candidates.
+
+    Prefers manual captions over auto-captions, and original non-translated tracks
+    (no `tlang=` query parameter, which YouTube aggressively rate-limits with HTTP 429)
+    over machine-translated tracks.
+    """
+    preferred_langs: list[str] = []
+    if video_language:
+        base = str(video_language).strip()
+        if base:
+            preferred_langs.extend([f"{base}-orig", base])
+    preferred_langs.extend(
+        ["en-orig", "zh-Hans", "zh-CN", "zh", "zh-Hant", "en", "en-US", "en-GB"]
+    )
     preferred_exts = ("json3", "vtt")
 
-    def _from_map(track_map: dict[str, Any] | None, is_auto: bool) -> tuple[str, str, str, bool] | None:
+    def _collect(track_map: dict[str, Any] | None, is_auto: bool) -> list[tuple[str, str, str, bool]]:
         if not isinstance(track_map, dict) or not track_map:
-            return None
-        ordered_langs = [lang for lang in preferred_langs if lang in track_map]
+            return []
+        ordered_langs: list[str] = []
+        for lang in preferred_langs:
+            if lang in track_map and lang not in ordered_langs:
+                ordered_langs.append(lang)
         for lang in track_map:
             if lang not in ordered_langs and not lang.startswith("live_chat"):
                 ordered_langs.append(lang)
+        original: list[tuple[str, str, str, bool]] = []
+        translated: list[tuple[str, str, str, bool]] = []
         for lang in ordered_langs:
             tracks = track_map.get(lang)
             if not isinstance(tracks, list):
@@ -211,10 +247,24 @@ def _pick_subtitle_track(
             for ext in preferred_exts:
                 for track in tracks:
                     if isinstance(track, dict) and track.get("ext") == ext and track.get("url"):
-                        return lang, ext, str(track["url"]), is_auto
-        return None
+                        url = str(track["url"])
+                        item = (lang, ext, url, is_auto)
+                        if _is_translated_track_url(url):
+                            translated.append(item)
+                        else:
+                            original.append(item)
+        return original + translated
 
-    return _from_map(subtitles, False) or _from_map(auto_captions, True)
+    return _collect(subtitles, False) + _collect(auto_captions, True)
+
+
+def _pick_subtitle_track(
+    subtitles: dict[str, Any] | None,
+    auto_captions: dict[str, Any] | None,
+) -> tuple[str, str, str, bool] | None:
+    """Select best (lang, ext, url, is_auto) preferring manual non-translated tracks."""
+    candidates = _candidate_subtitle_tracks(subtitles, auto_captions)
+    return candidates[0] if candidates else None
 
 
 def _format_chapters_block(chapters: list[dict[str, Any]] | None) -> str:
@@ -310,14 +360,20 @@ class YouTubeClient:
         page: int = 1,
         limit: int = 20,
         order: str | None = None,
+        recency: str = "any",
     ) -> list[dict[str, Any]]:
         del page  # ytsearch returns top N results directly
         capped = max(1, min(int(limit), 25))
-        prefix = "ytsearchdate" if order == "pubdate" else "ytsearch"
-        payload = await self._run_ytdlp_json(
-            ["--flat-playlist", "--skip-download", f"{prefix}{capped}:{query}"],
-            timeout=25.0,
-        )
+        recency_sp = _YT_RECENCY_SP.get((recency or "any").strip().lower())
+        if recency_sp:
+            search_url = f"https://www.youtube.com/results?search_query={quote_plus(query)}&sp={recency_sp}"
+            args = ["--flat-playlist", "--skip-download", "--playlist-end", str(capped), search_url]
+        elif order == "pubdate":
+            search_url = f"https://www.youtube.com/results?search_query={quote_plus(query)}&sp={_YT_SORT_DATE_SP}"
+            args = ["--flat-playlist", "--skip-download", "--playlist-end", str(capped), search_url]
+        else:
+            args = ["--flat-playlist", "--skip-download", f"ytsearch{capped}:{query}"]
+        payload = await self._run_ytdlp_json(args, timeout=25.0)
         entries = payload.get("entries") or []
         results: list[dict[str, Any]] = []
         for entry in entries:
@@ -337,29 +393,30 @@ class YouTubeClient:
                 url = f"https://www.youtube.com/watch?v={yt_id}"
             categories = entry.get("categories") or []
             typename = str(categories[0]) if isinstance(categories, list) and categories else ""
-            results.append(
-                {
-                    "platform": "youtube",
-                    "video_id": video_id,
-                    "bvid": video_id,
-                    "external_id": yt_id,
-                    "title": str(entry.get("title") or "").strip(),
-                    "author": str(entry.get("channel") or entry.get("uploader") or "").strip(),
-                    "typename": typename,
-                    "duration_seconds": duration,
-                    "play_count": views,
-                    "favorites_count": 0,
-                    "like_count": likes,
-                    "comment_count": comments,
-                    "published_at": pub_ts,
-                    "description": str(entry.get("description") or "").strip(),
-                    "url": url,
-                }
-            )
+            row: dict[str, Any] = {
+                "platform": "youtube",
+                "video_id": video_id,
+                "bvid": video_id,
+                "external_id": yt_id,
+                "title": str(entry.get("title") or "").strip(),
+                "author": str(entry.get("channel") or entry.get("uploader") or "").strip(),
+                "typename": typename,
+                "duration_seconds": duration,
+                "play_count": views,
+                "favorites_count": 0,
+                "like_count": likes,
+                "comment_count": comments,
+                "published_at": pub_ts,
+                "description": str(entry.get("description") or "").strip(),
+                "url": url,
+            }
+            if recency_sp:
+                row["_recency_verified"] = True
+            results.append(row)
         self._record_audit(
             session_id,
             "youtube_search",
-            {"query": query, "order": order or "relevance", "returned": len(results)},
+            {"query": query, "order": order or "relevance", "recency": recency, "returned": len(results)},
         )
         return results
 
@@ -415,6 +472,7 @@ class YouTubeClient:
             },
             "chapters": chapters if isinstance(chapters, list) else [],
             "heatmap": info.get("heatmap") if isinstance(info.get("heatmap"), list) else [],
+            "language": info.get("language"),
             "_yt_subtitles": info.get("subtitles") or {},
             "_yt_auto_captions": info.get("automatic_captions") or {},
             "_yt_comments": raw_comments if isinstance(raw_comments, list) else [],
@@ -427,8 +485,12 @@ class YouTubeClient:
         return video
 
     async def transcript(self, video: dict[str, Any], session_id: str) -> dict[str, Any]:
-        picked = _pick_subtitle_track(video.get("_yt_subtitles"), video.get("_yt_auto_captions"))
-        if not picked:
+        candidates = _candidate_subtitle_tracks(
+            video.get("_yt_subtitles"),
+            video.get("_yt_auto_captions"),
+            video_language=video.get("language"),
+        )
+        if not candidates:
             return {
                 "status": "no_public_subtitle",
                 "segments": [],
@@ -436,44 +498,52 @@ class YouTubeClient:
                 "credential_used": False,
                 "credential_may_help": False,
             }
-        lang, ext, track_url, is_auto = picked
-        try:
-            async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-                resp = await client.get(track_url, headers={"User-Agent": "Mozilla/5.0"})
-                resp.raise_for_status()
-            if ext == "json3":
-                segments = parse_json3_subtitles(resp.json())
-            else:
-                segments = parse_vtt_subtitles(resp.text)
-            self._record_audit(
-                session_id,
-                "youtube_subtitle",
-                {"lang": lang, "ext": ext, "is_auto": is_auto, "segments": len(segments)},
-            )
-            if not segments:
-                return {
-                    "status": "no_public_subtitle",
-                    "segments": [],
-                    "language": lang,
-                    "credential_used": False,
-                    "credential_may_help": False,
-                }
-            return {
-                "status": "auto_subtitle" if is_auto else "public_subtitle",
-                "segments": segments,
-                "language": lang,
-                "credential_used": False,
-                "credential_may_help": False,
-            }
-        except Exception as exc:
+        last_error: str | None = None
+        last_lang: str | None = None
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            for lang, ext, track_url, is_auto in candidates[:4]:
+                last_lang = lang
+                try:
+                    resp = await client.get(track_url, headers={"User-Agent": "Mozilla/5.0"})
+                    resp.raise_for_status()
+                    segments = (
+                        parse_json3_subtitles(resp.json())
+                        if ext == "json3"
+                        else parse_vtt_subtitles(resp.text)
+                    )
+                    if not segments:
+                        continue
+                    self._record_audit(
+                        session_id,
+                        "youtube_subtitle",
+                        {"lang": lang, "ext": ext, "is_auto": is_auto, "segments": len(segments)},
+                    )
+                    return {
+                        "status": "auto_subtitle" if is_auto else "public_subtitle",
+                        "segments": segments,
+                        "language": lang,
+                        "credential_used": False,
+                        "credential_may_help": False,
+                    }
+                except Exception as exc:
+                    last_error = str(exc)
+                    continue
+        if last_error:
             return {
                 "status": "subtitle_fetch_failed",
                 "segments": [],
-                "language": lang,
-                "error": str(exc),
+                "language": last_lang,
+                "error": last_error,
                 "credential_used": False,
                 "credential_may_help": False,
             }
+        return {
+            "status": "no_public_subtitle",
+            "segments": [],
+            "language": last_lang,
+            "credential_used": False,
+            "credential_may_help": False,
+        }
 
     async def comments(self, video: dict[str, Any], session_id: str) -> dict[str, Any]:
         del session_id

@@ -1,3 +1,3 @@
 """Session-scoped video evidence tools for Bilibili and YouTube."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

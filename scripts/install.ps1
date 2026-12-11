@@ -241,7 +241,7 @@ if ($DryRun) {
     return
 }
 if ((Test-Path $Root) -and (Get-ChildItem -Force $Root | Select-Object -First 1) -and -not (Test-Path $statePath)) {
-    throw "Refusing to use a non-empty directory not owned by vidskim: $Root"
+    throw "Refusing to use a non-empty directory without install-state.json: $Root (choose an empty directory, remove existing files, or move pre-seeded caches in after install)"
 }
 
 $directories = @(

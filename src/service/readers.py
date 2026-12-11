@@ -58,6 +58,7 @@ class ReadMixin:
         video_id: str,
         meta: dict[str, Any],
         *,
+        transcript_status: str = "",
         query: str | None,
         start_seconds: float | None,
         end_seconds: float | None,
@@ -100,8 +101,19 @@ class ReadMixin:
             "coverage_pct": coverage_pct,
             "truncated": bool(raw.get("truncated")),
         }
+        empty_next_step: str | None = None
+        if total_segs == 0:
+            status_label = transcript_status or "no_public_subtitle"
+            empty_next_step = (
+                f"No indexed transcript segments (status: {status_label}). "
+                "Use read(kind='subtitle_ocr', start=..., end=...) for burned-in subtitles (<=180s), "
+                "or read(kind='transcribe', start=..., end=...) for local Whisper ASR."
+            )
         if detail:
             raw["coverage"] = coverage
+            if total_segs == 0:
+                raw["transcript_status"] = transcript_status or "no_public_subtitle"
+                raw["next_step"] = empty_next_step
             if raw.get("truncated") or eff_dur > 300:
                 raw["chunks"] = self.store.topic_chapters(
                     session_id, video_id, description=description, duration=duration
@@ -116,6 +128,9 @@ class ReadMixin:
             "truncated": bool(raw.get("truncated")),
             "coverage": coverage,
         }
+        if total_segs == 0:
+            payload["transcript_status"] = transcript_status or "no_public_subtitle"
+            payload["next_step"] = empty_next_step
         if raw.get("truncated") or eff_dur > 300:
             payload["chunks"] = self.store.topic_chapters(
                 session_id, video_id, description=description, duration=duration
@@ -404,6 +419,7 @@ class ReadMixin:
                 session_id,
                 video_id,
                 meta,
+                transcript_status=str(video.get("transcript_status") or ""),
                 query=query,
                 start_seconds=start_seconds,
                 end_seconds=end_seconds,
