@@ -1,10 +1,41 @@
 import { execFile } from "node:child_process"
+import { statSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
 
 const execute = promisify(execFile)
 const toolNames = /vidskim_(open|read|plan|assess|finish|ask|search|process|status|cancel|jobs)$/
+const jsRuntimePattern = /(?:^|[\\/])(node|bun)(?:\.exe)?$/i
+
+function findExecutable(names, pathEnv) {
+  const dirs = String(pathEnv ?? "").split(path.delimiter).filter(Boolean)
+  for (const dir of dirs) {
+    for (const name of names) {
+      const candidate = path.join(dir, name)
+      try {
+        if (statSync(candidate).isFile()) return candidate
+      } catch {
+        // continue searching PATH
+      }
+    }
+  }
+  return null
+}
+
+export function resolveMcpCommand(config, proxyScript, execPath = process.execPath) {
+  if (jsRuntimePattern.test(String(execPath ?? ""))) {
+    return [execPath, proxyScript]
+  }
+  const names = process.platform === "win32"
+    ? ["node.exe", "bun.exe"]
+    : ["node", "bun"]
+  const runtime = findExecutable(names, config.environment?.PATH)
+  if (runtime) {
+    return [runtime, proxyScript]
+  }
+  return [config.python, "-m", "vidskim.mcp_server"]
+}
 
 function configuration(options) {
   const root = path.resolve(String(options?.root ?? ""))
@@ -69,7 +100,7 @@ export default {
       const proxyScript = path.join(config.root, "app", "integrations", "opencode", "mcp-proxy.mjs")
       editor.set("vidskim", {
         type: "local",
-        command: [process.execPath, proxyScript],
+        command: resolveMcpCommand(config, proxyScript),
         cwd: config.root,
         environment: config.environment,
         pool: true,

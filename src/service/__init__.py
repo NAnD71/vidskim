@@ -81,7 +81,7 @@ class VidSkimService(ReadMixin, SearchMixin):
             yt_id = await yt_client.resolve_id(source)
             video_id = f"yt_{yt_id}"
             cached = self.store.get_public_video(video_id)
-            if cached and depth == "quick":
+            if cached and depth == "quick" and cached.get("transcript_status") != "subtitle_fetch_failed":
                 video = cached["metadata"]
                 transcript = {
                     "status": cached["transcript_status"],
@@ -118,7 +118,7 @@ class VidSkimService(ReadMixin, SearchMixin):
 
         # Strip large transient yt-dlp subtitle/comment payloads before persisting metadata
         persisted_video = {k: v for k, v in video.items() if not k.startswith("_yt_")}
-        if not public_cache_hit:
+        if not public_cache_hit and transcript["status"] != "subtitle_fetch_failed":
             self.store.save_public_video(
                 persisted_video["id"], persisted_video, transcript["status"], transcript["segments"]
             )
@@ -436,9 +436,15 @@ class VidSkimService(ReadMixin, SearchMixin):
             status = video.get("transcript_status")
             health = self.credentials.health()
             is_yt = (video.get("metadata") or {}).get("platform") == "youtube"
-            should_retry = (not is_yt) and (
-                (status == "credential_cooldown" and not health.get("cooldown_active"))
-                or (status == "credential_expired" and not health.get("expired"))
+            should_retry = (
+                status == "subtitle_fetch_failed"
+                or (
+                    (not is_yt)
+                    and (
+                        (status == "credential_cooldown" and not health.get("cooldown_active"))
+                        or (status == "credential_expired" and not health.get("expired"))
+                    )
+                )
             )
             if not should_retry:
                 return video, None

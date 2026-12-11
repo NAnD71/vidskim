@@ -5,7 +5,7 @@ import path from "node:path"
 import readline from "node:readline"
 import test from "node:test"
 
-import plugin, { reconcileEvent } from "../../integrations/opencode/index.js"
+import plugin, { reconcileEvent, resolveMcpCommand } from "../../integrations/opencode/index.js"
 
 const root = path.resolve(".plugin-test-root")
 
@@ -76,6 +76,32 @@ test("lifecycle events map to exact delete and fork management calls", async () 
     ["session", "delete", "ses_deleted", "--yes"],
     ["session", "fork", "ses_parent", "ses_child"],
   ])
+})
+
+test("resolveMcpCommand avoids compiled host execPath and falls back to portable python", () => {
+  const fakeConfig = {
+    python: path.join(root, "runtime", "venv", "Scripts", "python.exe"),
+    environment: { PATH: "" },
+  }
+  const proxyScript = path.join(root, "app", "integrations", "opencode", "mcp-proxy.mjs")
+  const compiledHost = process.platform === "win32"
+    ? "C:\\Program Files\\OpenCode\\opencode.exe"
+    : "/usr/local/bin/opencode"
+
+  // Without node/bun on PATH, falls back directly to portable Python MCP server
+  assert.deepEqual(
+    resolveMcpCommand(fakeConfig, proxyScript, compiledHost),
+    [fakeConfig.python, "-m", "vidskim.mcp_server"],
+  )
+
+  // With node on PATH (using current Node binary's dir), uses node + hot-reload proxy
+  const withNode = {
+    ...fakeConfig,
+    environment: { PATH: path.dirname(process.execPath) },
+  }
+  const resolved = resolveMcpCommand(withNode, proxyScript, compiledHost)
+  assert.equal(resolved[1], proxyScript)
+  assert.match(path.basename(resolved[0]), /^(node|bun)(\.exe)?$/i)
 })
 
 test("mcp-proxy hot-reloads worker when install-state.json changes without dropping host stdio", async () => {
