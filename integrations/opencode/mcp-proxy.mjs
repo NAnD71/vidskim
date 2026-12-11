@@ -1,20 +1,30 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency stdio MCP supervisor proxy for vidskim.
+ * Zero-dependency, ultra-low-memory stdio MCP supervisor proxy for vidskim.
  *
- * Keeps the host's stdio connection permanently alive across `vidskim update`
- * and runtime rebuilds by managing the Python `vidskim.mcp_server` worker
- * process and transparently hot-reloading it when `install-state.json` changes.
+ * - Keeps the host's stdio connection permanently alive across `vidskim update`
+ *   and runtime rebuilds by hot-reloading the Python `vidskim.mcp_server` worker
+ *   when `install-state.json` changes.
+ * - Caches `initialize` + `tools/list` responses on disk keyed by
+ *   `install-state.json` stamp so idle workspaces answer startup handshakes in
+ *   <1ms without spawning Python.
+ * - Automatically puts idle Python workers to sleep after inactivity and wakes
+ *   them transparently on the next `tools/call` (eliminating ~145 MB/workspace
+ *   idle RAM and 7-way update storms).
  */
 
 import { spawn } from "node:child_process"
-import { statSync } from "node:fs"
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import readline from "node:readline"
 
 const root = path.resolve(process.env.VIDSKIM_HOME || process.cwd())
 const stateFile = path.join(root, "install-state.json")
-const pollMs = Math.max(500, Number(process.env.VIDSKIM_PROXY_POLL_MS || 3000))
+const cacheFile = path.join(root, "cache", "mcp-catalog-cache.json")
+const pollMs = Math.max(200, Number(process.env.VIDSKIM_PROXY_POLL_MS || 3000))
+const idleMs = Math.max(0, Number(process.env.VIDSKIM_PROXY_IDLE_MS ?? 180000))
+const catalogIdleMs = Math.max(0, Number(process.env.VIDSKIM_PROXY_CATALOG_IDLE_MS ?? 5000))
+const jobGuardMs = 15 * 60 * 1000
 
 function resolveWorkerCommand() {
   if (process.env.VIDSKIM_PROXY_WORKER_CMD) {
@@ -29,12 +39,56 @@ function resolveWorkerCommand() {
   return { cmd: python, args: ["-m", "vidskim.mcp_server"] }
 }
 
+function workerCommandKey() {
+  const { cmd, args } = resolveWorkerCommand()
+  return `${cmd}\0${args.join("\0")}`
+}
+
 function readStateStamp() {
   try {
     const st = statSync(stateFile)
     return `${st.mtimeMs}:${st.size}`
   } catch {
     return "none"
+  }
+}
+
+function readCatalogCache(expectedStamp) {
+  if (expectedStamp === "none") return null
+  try {
+    const raw = JSON.parse(readFileSync(cacheFile, "utf8"))
+    if (
+      raw
+      && raw.stamp === expectedStamp
+      && raw.workerKey === workerCommandKey()
+      && raw.initResult
+      && raw.toolsResult
+    ) {
+      return raw
+    }
+  } catch {
+    // cache miss or unreadable
+  }
+  return null
+}
+
+function writeCatalogCache(stamp, initResult, toolsResult) {
+  if (!stamp || stamp === "none" || !initResult || !toolsResult) return
+  try {
+    mkdirSync(path.dirname(cacheFile), { recursive: true })
+    const tmp = `${cacheFile}.${process.pid}.tmp`
+    writeFileSync(
+      tmp,
+      JSON.stringify({
+        stamp,
+        workerKey: workerCommandKey(),
+        initResult,
+        toolsResult,
+      }),
+    )
+    renameSync(tmp, cacheFile)
+  } catch {
+    // best-effort cache write
   }
 }
 
@@ -48,10 +102,16 @@ let workerReady = false
 let savedInitialize = null
 let initializedSeen = false
 let shuttingDown = false
-let restarting = null
+let lifecycleOp = null
 let reinitSeq = 0
 
-const inFlight = new Set()
+let lastActivityAt = Date.now()
+let hasToolCallSinceSpawn = false
+let jobGuardUntil = 0
+let liveInitResult = null
+let liveToolsResult = null
+
+const inFlight = new Map() // idKey -> { method, toolName }
 const pendingMessages = []
 
 function killWorker(proc) {
@@ -69,12 +129,15 @@ function killWorker(proc) {
     } catch {
       // ignore
     }
-    try {
-      proc.kill("SIGTERM")
-    } catch {
-      // ignore
-    }
-    const timer = setTimeout(() => {
+    const termTimer = setTimeout(() => {
+      try {
+        proc.kill("SIGTERM")
+      } catch {
+        // ignore
+      }
+    }, 1000)
+    termTimer.unref?.()
+    const killTimer = setTimeout(() => {
       try {
         proc.kill("SIGKILL")
       } catch {
@@ -82,7 +145,7 @@ function killWorker(proc) {
       }
       done()
     }, 2500)
-    timer.unref?.()
+    killTimer.unref?.()
   })
 }
 
@@ -99,6 +162,8 @@ function spawnWorker({ replayInit = false } = {}) {
   worker = proc
   workerStamp = stamp
   workerReady = !replayInit
+  hasToolCallSinceSpawn = false
+  lastActivityAt = Date.now()
 
   const internalInitId = replayInit && savedInitialize ? `__vidskim_reinit_${++reinitSeq}__` : null
   let resolveReady
@@ -121,6 +186,9 @@ function spawnWorker({ replayInit = false } = {}) {
       return
     }
     if (internalInitId && msg.id === internalInitId) {
+      if (msg.result) {
+        liveInitResult = msg.result
+      }
       if (initializedSeen) {
         try {
           proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`)
@@ -129,13 +197,29 @@ function spawnWorker({ replayInit = false } = {}) {
         }
       }
       workerReady = true
+      lastActivityAt = Date.now()
       resolveReady?.()
-      writeHost({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })
       flushPending()
       return
     }
     if (msg.id !== undefined && msg.method === undefined) {
-      inFlight.delete(String(msg.id))
+      const idKey = String(msg.id)
+      const meta = inFlight.get(idKey)
+      inFlight.delete(idKey)
+      lastActivityAt = Date.now()
+      if (meta && msg.result) {
+        if (meta.method === "initialize") {
+          liveInitResult = msg.result
+        } else if (meta.method === "tools/list") {
+          liveToolsResult = msg.result
+          writeCatalogCache(workerStamp, liveInitResult, liveToolsResult)
+        } else if (meta.method === "tools/call" && meta.toolName === "vidskim_status") {
+          const st = msg.result?.structuredContent?.status ?? msg.result?.status
+          if (st === "completed" || st === "failed" || st === "cancelled") {
+            jobGuardUntil = 0
+          }
+        }
+      }
     }
     writeHost(msg)
   })
@@ -162,8 +246,7 @@ function spawnWorker({ replayInit = false } = {}) {
       rejectReady(new Error(`worker exited during re-initialization (code=${code}, signal=${signal})`))
     }
     if (shuttingDown) return
-    // Fail any in-flight requests cleanly instead of hanging or killing the host connection.
-    for (const idKey of Array.from(inFlight)) {
+    for (const idKey of Array.from(inFlight.keys())) {
       inFlight.delete(idKey)
       const numericId = Number(idKey)
       const id = Number.isFinite(numericId) && String(numericId) === idKey ? numericId : idKey
@@ -198,8 +281,18 @@ function spawnWorker({ replayInit = false } = {}) {
 function sendToWorker(msg) {
   if (!worker || !worker.stdin || worker.stdin.destroyed) return false
   if (msg.id !== undefined && msg.method !== undefined) {
-    inFlight.add(String(msg.id))
+    inFlight.set(String(msg.id), {
+      method: msg.method,
+      toolName: msg.method === "tools/call" ? String(msg.params?.name ?? "") : "",
+    })
   }
+  if (msg.method === "tools/call") {
+    hasToolCallSinceSpawn = true
+    if (msg.params?.name === "vidskim_process") {
+      jobGuardUntil = Date.now() + jobGuardMs
+    }
+  }
+  lastActivityAt = Date.now()
   worker.stdin.write(`${JSON.stringify(msg)}\n`)
   return true
 }
@@ -215,14 +308,40 @@ function flushPending() {
   }
 }
 
-async function restartWorkerIfNeeded({ force = false } = {}) {
-  if (shuttingDown) return
-  if (restarting) return restarting
-  const currentStamp = readStateStamp()
-  const needsRestart = force || !worker || (currentStamp !== workerStamp && inFlight.size === 0)
-  if (!needsRestart) return
+async function sleepWorker() {
+  if (shuttingDown || lifecycleOp || !worker || inFlight.size > 0) return
+  lifecycleOp = (async () => {
+    const old = worker
+    worker = null
+    workerReady = false
+    hasToolCallSinceSpawn = false
+    await killWorker(old)
+  })()
+    .catch(() => {})
+    .finally(() => {
+      lifecycleOp = null
+    })
+  return lifecycleOp
+}
 
-  restarting = (async () => {
+async function ensureWorkerReady({ forceRestart = false } = {}) {
+  if (shuttingDown) return
+  if (lifecycleOp) {
+    await lifecycleOp
+    if (worker && workerReady && !forceRestart && readStateStamp() === workerStamp) {
+      flushPending()
+      return
+    }
+  }
+  const currentStamp = readStateStamp()
+  const stampChanged = currentStamp !== workerStamp
+  const needsSpawn = forceRestart || !worker || (stampChanged && inFlight.size === 0)
+  if (!needsSpawn) {
+    flushPending()
+    return
+  }
+
+  lifecycleOp = (async () => {
     const old = worker
     worker = null
     workerReady = false
@@ -231,20 +350,20 @@ async function restartWorkerIfNeeded({ force = false } = {}) {
     }
     if (shuttingDown) return
     await spawnWorker({ replayInit: Boolean(savedInitialize) })
+    if (stampChanged) {
+      writeHost({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })
+    }
     flushPending()
   })()
     .catch((err) => {
-      process.stderr.write(`[vidskim-proxy] hot-reload failed: ${err?.message ?? err}\n`)
+      process.stderr.write(`[vidskim-proxy] worker wake/reload failed: ${err?.message ?? err}\n`)
     })
     .finally(() => {
-      restarting = null
+      lifecycleOp = null
     })
 
-  return restarting
+  return lifecycleOp
 }
-
-// Start the initial worker immediately so startup latency matches direct launch.
-spawnWorker({ replayInit: false })
 
 const hostRl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
 hostRl.on("line", async (line) => {
@@ -259,6 +378,15 @@ hostRl.on("line", async (line) => {
 
   if (msg.method === "initialize") {
     savedInitialize = msg
+    const stamp = readStateStamp()
+    const cached = !worker ? readCatalogCache(stamp) : null
+    if (cached) {
+      workerStamp = stamp
+      liveInitResult = cached.initResult
+      liveToolsResult = cached.toolsResult
+      writeHost({ jsonrpc: "2.0", id: msg.id, result: cached.initResult })
+      return
+    }
     if (!worker) {
       spawnWorker({ replayInit: false })
     }
@@ -268,39 +396,94 @@ hostRl.on("line", async (line) => {
 
   if (msg.method === "notifications/initialized") {
     initializedSeen = true
+    if (worker && workerReady) {
+      sendToWorker(msg)
+    }
+    return
+  }
+
+  if (msg.method === "tools/list") {
+    const stamp = readStateStamp()
+    const cached = readCatalogCache(stamp)
+    if (cached && (!worker || stamp === workerStamp)) {
+      workerStamp = stamp
+      liveInitResult = cached.initResult
+      liveToolsResult = cached.toolsResult
+      writeHost({ jsonrpc: "2.0", id: msg.id, result: cached.toolsResult })
+      return
+    }
+  }
+
+  if (msg.method === "tools/call") {
+    hasToolCallSinceSpawn = true
+    lastActivityAt = Date.now()
   }
 
   const stampChanged = readStateStamp() !== workerStamp
   if (!worker || (stampChanged && inFlight.size === 0 && savedInitialize)) {
     pendingMessages.push(msg)
-    await restartWorkerIfNeeded({ force: !worker })
+    await ensureWorkerReady({ forceRestart: Boolean(worker && stampChanged) })
     return
   }
 
-  if (restarting || !workerReady) {
+  if (lifecycleOp || !workerReady) {
     pendingMessages.push(msg)
     return
   }
 
   if (!sendToWorker(msg)) {
     pendingMessages.push(msg)
-    await restartWorkerIfNeeded({ force: true })
+    await ensureWorkerReady({ forceRestart: true })
   }
 })
 
-// Background idle watcher so updates apply seamlessly even before the next tool call.
-const pollTimer = setInterval(() => {
-  if (shuttingDown || restarting || !savedInitialize || inFlight.size > 0) return
-  if (readStateStamp() !== workerStamp) {
-    restartWorkerIfNeeded({ force: false })
+// Background watcher:
+// 1) On `install-state.json` change, sleep any idle worker and notify host (no 7-way eager respawn storm).
+// 2) Put idle Python workers to sleep so unused workspaces hold 0 MB of Python/ONNX/Whisper RAM.
+function runMaintenanceTick() {
+  if (shuttingDown || lifecycleOp || inFlight.size > 0) return
+
+  const currentStamp = readStateStamp()
+  if (savedInitialize && currentStamp !== workerStamp) {
+    workerStamp = currentStamp
+    liveInitResult = null
+    liveToolsResult = null
+    const afterSleep = () => {
+      if (!shuttingDown) {
+        writeHost({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })
+      }
+    }
+    if (worker) {
+      sleepWorker().then(afterSleep)
+    } else {
+      afterSleep()
+    }
+    return
   }
-}, pollMs)
-pollTimer.unref?.()
+
+  if (!worker || Date.now() < jobGuardUntil) return
+  const elapsed = Date.now() - lastActivityAt
+  if (!hasToolCallSinceSpawn && catalogIdleMs > 0 && elapsed >= catalogIdleMs) {
+    sleepWorker()
+  } else if (hasToolCallSinceSpawn && idleMs > 0 && elapsed >= idleMs) {
+    sleepWorker()
+  }
+}
+
+let pollTimer = null
+const startJitter = Math.floor(Math.random() * Math.min(pollMs, 1000))
+const jitterTimer = setTimeout(() => {
+  runMaintenanceTick()
+  pollTimer = setInterval(runMaintenanceTick, pollMs)
+  pollTimer.unref?.()
+}, startJitter)
+jitterTimer.unref?.()
 
 async function shutdown() {
   if (shuttingDown) return
   shuttingDown = true
-  clearInterval(pollTimer)
+  clearTimeout(jitterTimer)
+  if (pollTimer) clearInterval(pollTimer)
   await killWorker(worker)
   process.exit(0)
 }
