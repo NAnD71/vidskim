@@ -144,9 +144,11 @@ def test_manual_snippets_and_cli_commands(tmp_path: Path, monkeypatch: pytest.Mo
     assert "opencode_plugin" in snippets
     assert "[mcp_servers.vidskim]" in snippets["codex_toml"]
 
+    from vidskim import __version__
+
     monkeypatch.setattr(sys, "argv", ["vidskim", "--root", str(paths.root), "version"])
     cli.main()
-    assert capsys.readouterr().out.strip() == "0.1.0"
+    assert capsys.readouterr().out.strip() == __version__
 
     monkeypatch.setattr(sys, "argv", ["vidskim", "--root", str(paths.root), "tools"])
     cli.main()
