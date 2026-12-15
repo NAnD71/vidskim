@@ -9,7 +9,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -30,12 +32,68 @@ _VTT_TIME_RE = re.compile(
     r"(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})"
 )
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_YTDLP_NETWORK_ARGS = ("--socket-timeout", "6", "--retries", "0", "--extractor-retries", "0")
+_SUBTITLE_REQUEST_TIMEOUT = 6.0
+_SUBTITLE_TOTAL_TIMEOUT = 12.0
 
 
 class YouTubeError(RuntimeError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+async def _stop_ytdlp(process: asyncio.subprocess.Process) -> None:
+    if os.name == "nt":
+        if process.returncode is not None:
+            return
+        try:
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill.exe", "/PID", str(process.pid), "/T", "/F",
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            try:
+                await asyncio.wait_for(killer.wait(), timeout=3)
+            except TimeoutError:
+                killer.kill()
+        except (OSError, ProcessLookupError):
+            pass
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    if process.returncode is None:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+    try:
+        await asyncio.wait_for(process.wait(), timeout=1)
+    except TimeoutError:
+        pass
+
+
+async def _capture_ytdlp(
+    cmd: list[str], *, env: dict[str, str], temp_dir: Path, timeout: float,
+) -> tuple[int, bytes, bytes]:
+    # Windows yt-dlp can spawn a second copy that inherits stdout/stderr.
+    # Using files avoids waiting for pipe EOF after the launcher is killed.
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
+    with tempfile.TemporaryFile(dir=temp_dir) as stdout, tempfile.TemporaryFile(dir=temp_dir) as stderr:
+        process = await asyncio.create_subprocess_exec(
+            *cmd, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, env=env, **kwargs,
+        )
+        try:
+            status = await asyncio.wait_for(process.wait(), timeout=timeout)
+        except (TimeoutError, asyncio.CancelledError):
+            await _stop_ytdlp(process)
+            raise
+        stdout.seek(0)
+        stderr.seek(0)
+        return status, stdout.read(), stderr.read()
 
 
 def extract_youtube_id(source: str) -> str | None:
@@ -315,27 +373,17 @@ class YouTubeClient:
                 "ytdlp_missing",
                 "Portable yt-dlp is required for YouTube support. Run `doctor --fix` to install it.",
             )
-        cmd = [str(exe), "--no-warnings", "--dump-single-json", *args]
+        cmd = [str(exe), "--no-warnings", "--dump-single-json", *_YTDLP_NETWORK_ARGS, *args]
         env = os.environ.copy()
         env.setdefault("PYTHONUTF8", "1")
         try:
-            completed = await asyncio.to_thread(
-                subprocess.run,
-                cmd,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=env,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
+            status, stdout, stderr = await _capture_ytdlp(cmd, env=env, temp_dir=self.paths.temp, timeout=timeout)
+        except TimeoutError as exc:
             raise YouTubeError("youtube_timeout", f"yt-dlp timed out after {timeout}s") from exc
-        if completed.returncode != 0:
-            err = (completed.stderr or completed.stdout or "").strip()[-400:]
-            raise YouTubeError("youtube_fetch_failed", err or f"yt-dlp exited with code {completed.returncode}")
-        raw = (completed.stdout or "").strip()
+        if status != 0:
+            err = (stderr or stdout).decode("utf-8", errors="replace").strip()[-400:]
+            raise YouTubeError("youtube_fetch_failed", err or f"yt-dlp exited with code {status}")
+        raw = stdout.decode("utf-8", errors="replace").strip()
         if not raw:
             raise YouTubeError("youtube_empty_response", "yt-dlp returned empty JSON output")
         try:
@@ -428,10 +476,14 @@ class YouTubeClient:
         include_comments: bool = False,
     ) -> dict[str, Any]:
         url = f"https://www.youtube.com/watch?v={yt_id}"
-        args = ["--skip-download", "--no-playlist"]
+        # Metadata consumers don't use stream formats. Keep captions, chapters,
+        # and heatmaps without probing adaptive streaming manifests.
+        extractor_args = "youtube:skip=hls,dash"
+        args = ["--skip-download", "--no-playlist", "--ignore-no-formats-error"]
         if include_comments:
-            args.extend(["--write-comments", "--extractor-args", "youtube:max_comments=20,20,0,0"])
-        args.append(url)
+            args.append("--write-comments")
+            extractor_args += ";max_comments=20,20,0,0"
+        args.extend(["--extractor-args", extractor_args, url])
         info = await self._run_ytdlp_json(args, timeout=30.0)
         description = str(info.get("description") or "").strip()
         chapters = info.get("chapters") or []
@@ -500,34 +552,38 @@ class YouTubeClient:
             }
         last_error: str | None = None
         last_lang: str | None = None
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-            for lang, ext, track_url, is_auto in candidates[:4]:
-                last_lang = lang
-                try:
-                    resp = await client.get(track_url, headers={"User-Agent": "Mozilla/5.0"})
-                    resp.raise_for_status()
-                    segments = (
-                        parse_json3_subtitles(resp.json())
-                        if ext == "json3"
-                        else parse_vtt_subtitles(resp.text)
-                    )
-                    if not segments:
-                        continue
-                    self._record_audit(
-                        session_id,
-                        "youtube_subtitle",
-                        {"lang": lang, "ext": ext, "is_auto": is_auto, "segments": len(segments)},
-                    )
-                    return {
-                        "status": "auto_subtitle" if is_auto else "public_subtitle",
-                        "segments": segments,
-                        "language": lang,
-                        "credential_used": False,
-                        "credential_may_help": False,
-                    }
-                except Exception as exc:
-                    last_error = str(exc)
-                    continue
+        try:
+            async with asyncio.timeout(_SUBTITLE_TOTAL_TIMEOUT):
+                async with httpx.AsyncClient(timeout=_SUBTITLE_REQUEST_TIMEOUT, follow_redirects=True) as client:
+                    for lang, ext, track_url, is_auto in candidates[:4]:
+                        last_lang = lang
+                        try:
+                            resp = await client.get(track_url, headers={"User-Agent": "Mozilla/5.0"})
+                            resp.raise_for_status()
+                            segments = (
+                                parse_json3_subtitles(resp.json())
+                                if ext == "json3"
+                                else parse_vtt_subtitles(resp.text)
+                            )
+                        except Exception as exc:
+                            last_error = str(exc) or type(exc).__name__
+                            continue
+                        if not segments:
+                            continue
+                        self._record_audit(
+                            session_id,
+                            "youtube_subtitle",
+                            {"lang": lang, "ext": ext, "is_auto": is_auto, "segments": len(segments)},
+                        )
+                        return {
+                            "status": "auto_subtitle" if is_auto else "public_subtitle",
+                            "segments": segments,
+                            "language": lang,
+                            "credential_used": False,
+                            "credential_may_help": False,
+                        }
+        except TimeoutError:
+            last_error = f"YouTube subtitle lookup exceeded {_SUBTITLE_TOTAL_TIMEOUT:g}s"
         if last_error:
             return {
                 "status": "subtitle_fetch_failed",

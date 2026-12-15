@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +16,108 @@ from optogram.paths import Paths
 from optogram.providers import detect_platform, extract_youtube_id
 from optogram.providers.youtube import (
     YouTubeClient,
+    YouTubeError,
     _candidate_subtitle_tracks,
+    _capture_ytdlp,
     extract_heatmap_spikes,
     parse_json3_subtitles,
     parse_vtt_subtitles,
 )
 from optogram.service import OptogramService
+
+
+@pytest.mark.asyncio
+async def test_metadata_capture_timeout_with_child_inheriting_output(tmp_path):
+    started = tmp_path / "child-started"
+    launcher = (
+        "import subprocess, sys, time; from pathlib import Path; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(12)']); "
+        "Path(sys.argv[1]).touch(); time.sleep(12)"
+    )
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        await _capture_ytdlp(
+            [sys.executable, "-c", launcher, str(started)],
+            env=dict(os.environ), temp_dir=tmp_path, timeout=2,
+        )
+    assert started.exists()
+    assert time.monotonic() - start < 8
+
+
+@pytest.mark.asyncio
+async def test_metadata_capture_reads_utf8_stdout_and_stderr(tmp_path):
+    status, stdout, stderr = await _capture_ytdlp(
+        [sys.executable, "-c", "import sys; print('字幕'); print('notice', file=sys.stderr)"],
+        env={**os.environ, "PYTHONUTF8": "1"}, temp_dir=tmp_path, timeout=5,
+    )
+    assert status == 0
+    assert stdout.decode("utf-8").strip() == "字幕"
+    assert stderr.decode("utf-8").strip() == "notice"
+
+
+@pytest.mark.asyncio
+async def test_youtube_timeout_is_reported_as_structured_error(tmp_path, monkeypatch):
+    async def timeout(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr("optogram.providers.youtube._capture_ytdlp", timeout)
+    monkeypatch.setattr(YouTubeClient, "ytdlp_path", property(lambda self: Path(sys.executable)))
+    with pytest.raises(YouTubeError) as exc:
+        await YouTubeClient(Paths.resolve(tmp_path))._run_ytdlp_json([])
+    assert exc.value.code == "youtube_timeout"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_comments", [False, True])
+async def test_metadata_skips_stream_manifests_but_keeps_evidence(tmp_path, monkeypatch, include_comments):
+    async def capture(cmd, *, env, temp_dir, timeout):
+        assert cmd[cmd.index("--socket-timeout") + 1] == "6"
+        assert cmd[cmd.index("--extractor-retries") + 1] == "0"
+        assert "--proxy" not in cmd
+        assert env["HTTPS_PROXY"] == "http://127.0.0.1:7890"
+        assert "--skip-download" in cmd and "--ignore-no-formats-error" in cmd
+        extractor_args = cmd[cmd.index("--extractor-args") + 1]
+        expected = "youtube:skip=hls,dash" + (";max_comments=20,20,0,0" if include_comments else "")
+        assert extractor_args == expected
+        assert ("--write-comments" in cmd) == include_comments
+        return 0, (
+            b'{"title":"Test","subtitles":{"en":[]},"chapters":[{"start_time":0,"title":"Intro"}],'
+            b'"heatmap":[{"start_time":0,"end_time":10,"value":1}],"comments":[{"text":"Test comment"}]}'
+        ), b""
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
+    monkeypatch.setattr("optogram.providers.youtube._capture_ytdlp", capture)
+    monkeypatch.setattr(YouTubeClient, "ytdlp_path", property(lambda self: Path(sys.executable)))
+    video = await YouTubeClient(Paths.resolve(tmp_path)).metadata("PjNtczZzSBk", "test", include_comments=include_comments)
+    assert video["_yt_subtitles"] == {"en": []}
+    assert video["chapters"][0]["title"] == "Intro"
+    assert video["heatmap"][0]["value"] == 1
+    assert bool(video["_yt_comments"]) == include_comments
+
+
+@pytest.mark.asyncio
+async def test_subtitle_fallback_has_shared_deadline(tmp_path, monkeypatch):
+    class SlowClient:
+        def __init__(self, *, timeout, follow_redirects):
+            assert timeout == 6.0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, *args, **kwargs):
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr("optogram.providers.youtube.httpx.AsyncClient", SlowClient)
+    monkeypatch.setattr("optogram.providers.youtube._SUBTITLE_TOTAL_TIMEOUT", 0.05)
+    result = await asyncio.wait_for(YouTubeClient(Paths.resolve(tmp_path)).transcript(
+        {"_yt_subtitles": {"en": [{"ext": "vtt", "url": "https://www.youtube.com/api/timedtext"}]}}, "test",
+    ), timeout=2)
+    assert result["status"] == "subtitle_fetch_failed"
+    assert result["language"] == "en"
+    assert "exceeded" in result["error"]
 
 
 def test_detect_platform_and_extract_youtube_id():
