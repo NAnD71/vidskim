@@ -1,8 +1,8 @@
 import json
 import os
 
-from vidskim.cli import directory_size, handle_doctor
-from vidskim.paths import Paths, executable_name
+from optogram.cli import directory_size, handle_doctor
+from optogram.paths import Paths, executable_name
 
 
 def test_doctor_checks_portable_binaries_and_packages(tmp_path, monkeypatch, capsys):
@@ -11,7 +11,7 @@ def test_doctor_checks_portable_binaries_and_packages(tmp_path, monkeypatch, cap
     for name in ("ffmpeg", "ffprobe", "yt-dlp"):
         (paths.root / "bin" / executable_name(name)).write_bytes(b"portable")
 
-    monkeypatch.setattr("vidskim.setup.dependencies._valid_binary", lambda path, arg="-version": True)
+    monkeypatch.setattr("optogram.setup.dependencies._valid_binary", lambda path, arg="-version": True)
     handle_doctor(paths, fix=False, live=False)
     output = json.loads(capsys.readouterr().out)
     assert output["writes_outside_root_required"] is False

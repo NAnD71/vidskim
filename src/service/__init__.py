@@ -18,10 +18,10 @@ from .readers import TIMESTAMP_PATTERN, ReadMixin, parse_time
 from .search import SearchMixin
 from .usage import estimate_tokens, evidence_usage
 
-__all__ = ["VidSkimService", "TIMESTAMP_PATTERN", "WatchRunner", "parse_time"]
+__all__ = ["OptogramService", "TIMESTAMP_PATTERN", "WatchRunner", "parse_time"]
 
 
-class VidSkimService(ReadMixin, SearchMixin):
+class OptogramService(ReadMixin, SearchMixin):
     def __init__(self, paths: Paths | None = None):
         self.paths = paths or Paths.resolve()
         self.store = Store(self.paths)
@@ -312,7 +312,7 @@ class VidSkimService(ReadMixin, SearchMixin):
         elif transcript.get("credential_may_help"):
             next_step = "Use local transcription, or reopen with allow_user_credential=true only after the user authorizes a core subtitle retry."
         else:
-            next_step = "Use vidskim_read kind=transcribe for local Whisper, then assess whether targeted frames are necessary."
+            next_step = "Use optogram_read kind=transcribe for local Whisper, then assess whether targeted frames are necessary."
         stat = video.get("stat") or {}
         views = int(stat.get("view") or 0)
         coins = int(stat.get("coin") or 0)
@@ -482,7 +482,7 @@ class VidSkimService(ReadMixin, SearchMixin):
         session_id = self.store.touch_session(session_id)
         video, open_error = await self._resolve_or_open(session_id, video_id, goal=goal)
         if open_error or not video:
-            return open_error or {"error": "video_not_open", "message": "Call vidskim_open in this session first."}
+            return open_error or {"error": "video_not_open", "message": "Call optogram_open in this session first."}
         video_id = video["id"]
         max_candidates = max(1, min(max_candidates, 12))
         transcript = self.store.read_transcript(session_id, video_id, max_chars=200000)
@@ -585,7 +585,7 @@ class VidSkimService(ReadMixin, SearchMixin):
         session_id = self.store.touch_session(session_id)
         video = self._lookup_video(session_id, video_id)
         if not video:
-            return {"error": "video_not_open", "message": "Call vidskim_open first."}
+            return {"error": "video_not_open", "message": "Call optogram_open first."}
         video_id = video["id"]
         normalized = {
             "sufficient": bool(assessment.get("sufficient", False)),
@@ -630,13 +630,13 @@ class VidSkimService(ReadMixin, SearchMixin):
         session_id = self.store.touch_session(session_id)
         video = self._lookup_video(session_id, video_id)
         if not video:
-            return {"error": "video_not_open", "message": "Call vidskim_open first."}
+            return {"error": "video_not_open", "message": "Call optogram_open first."}
         video_id = video["id"]
         self.store.finish(session_id, video_id, goal, summary[:60000], comment_review[:16000])
         return {
             "saved": True,
             "video_id": video_id,
-            "followup": "Use vidskim_ask with this session_id and video_id; cached evidence is read before new media.",
+            "followup": "Use optogram_ask with this session_id and video_id; cached evidence is read before new media.",
         }
 
     def ask(
@@ -651,7 +651,7 @@ class VidSkimService(ReadMixin, SearchMixin):
         session_id = self.store.touch_session(session_id)
         video = self._lookup_video(session_id, video_id)
         if not video:
-            return {"error": "video_not_open", "message": "Call vidskim_open first."}
+            return {"error": "video_not_open", "message": "Call optogram_open first."}
         video_id = video["id"]
         duration = float((video.get("metadata") or {}).get("duration") or 0.0)
         transcript = self.store.read_transcript(
@@ -682,7 +682,7 @@ class VidSkimService(ReadMixin, SearchMixin):
                 "transcript_matches": transcript,
                 "evidence_matches": evidences,
                 "comment_matches": comments,
-                "next_step": "Assess these cached materials first. If inadequate, call vidskim_read on the remaining time window or chunk.",
+                "next_step": "Assess these cached materials first. If inadequate, call optogram_read on the remaining time window or chunk.",
             }
             if opening_excerpt:
                 result["opening_context"] = opening_excerpt
@@ -692,7 +692,7 @@ class VidSkimService(ReadMixin, SearchMixin):
             "question": question,
             "transcript_matches": format_compact_transcript(tr_items),
             "comment_matches": format_compact_comments(comments.get("items") or []),
-            "next_step": "Assess these cached materials first. If inadequate, call vidskim_read on the remaining time window or chunk.",
+            "next_step": "Assess these cached materials first. If inadequate, call optogram_read on the remaining time window or chunk.",
         }
         if opening_excerpt:
             result["opening_context"] = opening_excerpt

@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from vidskim import cli
-from vidskim.paths import Paths
-from vidskim.setup import (
+from optogram import cli
+from optogram.paths import Paths
+from optogram.setup import (
     check_for_update,
     configure_agents,
     configured_agents,
@@ -22,22 +22,22 @@ from vidskim.setup import (
     save_state,
     sync_configured_agents,
 )
-from vidskim.setup.updater import format_upgrade_command, resolve_update_source
+from optogram.setup.updater import format_upgrade_command, resolve_update_source
 
 
 def _seed_portable(root: Path) -> Paths:
     paths = Paths.resolve(root)
     paths.ensure_base()
-    skill_dir = paths.app / "skills" / "vidskim"
+    skill_dir = paths.app / "skills" / "optogram"
     skill_dir.mkdir(parents=True, exist_ok=True)
-    (skill_dir / "SKILL.md").write_text("---\nname: vidskim\n---\n# Skill v1\n", encoding="utf-8")
+    (skill_dir / "SKILL.md").write_text("---\nname: optogram\n---\n# Skill v1\n", encoding="utf-8")
     return paths
 
 
 def _seed_fake_checkout(repo_dir: Path) -> Path:
     (repo_dir / "src").mkdir(parents=True, exist_ok=True)
     (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
-    (repo_dir / "pyproject.toml").write_text('[project]\nname = "vidskim"\n', encoding="utf-8")
+    (repo_dir / "pyproject.toml").write_text('[project]\nname = "optogram"\n', encoding="utf-8")
     (repo_dir / "src" / "cli.py").write_text("# stub\n", encoding="utf-8")
     (repo_dir / "scripts" / "install.ps1").write_text("Write-Output 'ok'\n", encoding="utf-8")
     (repo_dir / "scripts" / "install.sh").write_text("#!/usr/bin/env bash\necho ok\n", encoding="utf-8")
@@ -81,14 +81,14 @@ def test_sync_configured_agents_refreshes_skills_and_configs(tmp_path: Path):
     assert res["errors"] == {}
 
     # Update SKILL.md inside app/ to simulate an upgrade
-    (paths.app / "skills" / "vidskim" / "SKILL.md").write_text(
-        "---\nname: vidskim\n---\n# Skill v2\n", encoding="utf-8"
+    (paths.app / "skills" / "optogram" / "SKILL.md").write_text(
+        "---\nname: optogram\n---\n# Skill v2\n", encoding="utf-8"
     )
     synced = sync_configured_agents(paths, home=fake_home)
     assert synced["errors"] == {}
     assert "opencode" in synced["synced"]
     assert "pi" in synced["synced"]
-    pi_skill = (fake_home / ".pi" / "agent" / "skills" / "vidskim" / "SKILL.md").read_text(encoding="utf-8")
+    pi_skill = (fake_home / ".pi" / "agent" / "skills" / "optogram" / "SKILL.md").read_text(encoding="utf-8")
     assert "# Skill v2" in pi_skill
     assert (project_dir / "opencode.json").exists()
 
@@ -105,7 +105,7 @@ def test_reconfigure_installation_updates_state_and_syncs_harnesses(tmp_path: Pa
         calls.append((profile, rebuild))
         return {"status": "updated", "profile": profile, "rebuilt_venv": rebuild}
 
-    monkeypatch.setattr("vidskim.setup.sync_runtime_profile", fake_sync_runtime)
+    monkeypatch.setattr("optogram.setup.sync_runtime_profile", fake_sync_runtime)
 
     out = reconfigure_installation(
         paths,
@@ -134,7 +134,7 @@ def test_resolve_update_source_and_format_upgrade_command(tmp_path: Path):
     state["source"] = {
         "type": "local",
         "localPath": str(checkout),
-        "repo": "NAnD71/vidskim-dev",
+        "repo": "NAnD71/optogram-dev",
         "ref": "main",
         "commit": "abc1234",
     }
@@ -149,13 +149,13 @@ def test_resolve_update_source_and_format_upgrade_command(tmp_path: Path):
     assert "core" in cmd
 
     # Explicit GitHub repo override
-    gh_src = resolve_update_source(paths, from_source="NAnD71/vidskim-dev", version="v0.2.0")
+    gh_src = resolve_update_source(paths, from_source="NAnD71/optogram-dev", version="v0.2.0")
     assert gh_src["type"] == "github"
-    assert gh_src["repo"] == "NAnD71/vidskim-dev"
+    assert gh_src["repo"] == "NAnD71/optogram-dev"
     assert gh_src["ref"] == "v0.2.0"
 
     gh_cmd = format_upgrade_command(paths, gh_src, profile="full", whisper_model="large-v3", version="v0.2.0")
-    assert "NAnD71/vidskim-dev" in gh_cmd
+    assert "NAnD71/optogram-dev" in gh_cmd
     assert "large-v3" in gh_cmd
     assert str(paths.root) in gh_cmd
 
@@ -167,15 +167,15 @@ def test_check_for_update_local_checkout(tmp_path: Path, monkeypatch: pytest.Mon
     state["source"] = {
         "type": "local",
         "localPath": str(checkout),
-        "repo": "NAnD71/vidskim-dev",
+        "repo": "NAnD71/optogram-dev",
         "ref": "main",
         "commit": "old1111",
     }
     save_state(paths, state)
 
     monkeypatch.setattr(
-        "vidskim.setup.updater.detect_local_git_info",
-        lambda _dir: {"commit": "new2222", "branch": "main", "repo": "NAnD71/vidskim-dev"},
+        "optogram.setup.updater.detect_local_git_info",
+        lambda _dir: {"commit": "new2222", "branch": "main", "repo": "NAnD71/optogram-dev"},
     )
     info = check_for_update(paths)
     assert info["update_available"] is True
@@ -192,7 +192,7 @@ def test_perform_update_dry_run_and_windows_launcher_handoff(tmp_path: Path, mon
     state["source"] = {
         "type": "local",
         "localPath": str(checkout),
-        "repo": "NAnD71/vidskim-dev",
+        "repo": "NAnD71/optogram-dev",
         "ref": "main",
         "commit": "abc1234",
     }
@@ -205,7 +205,7 @@ def test_perform_update_dry_run_and_windows_launcher_handoff(tmp_path: Path, mon
     assert dry["source"]["type"] == "local"
 
     if sys.platform == "win32":
-        monkeypatch.setenv("VIDSKIM_LAUNCHER", "1")
+        monkeypatch.setenv("OPTOGRAM_LAUNCHER", "1")
         handoff_res = perform_update(paths, skip_doctor=True)
         assert handoff_res["status"] == "handoff"
         handoff_path = Path(handoff_res["handoff_script"])
@@ -228,7 +228,7 @@ def test_cli_update_reconfigure_and_setup_sync(tmp_path: Path, monkeypatch: pyte
 
     # CLI: setup --sync
     monkeypatch.setattr(
-        sys, "argv", ["vidskim", "--root", str(paths.root), "setup", "--sync", "--home", str(fake_home)]
+        sys, "argv", ["optogram", "--root", str(paths.root), "setup", "--sync", "--home", str(fake_home)]
     )
     cli.main()
     sync_out = json.loads(capsys.readouterr().out)
@@ -239,7 +239,7 @@ def test_cli_update_reconfigure_and_setup_sync(tmp_path: Path, monkeypatch: pyte
         sys,
         "argv",
         [
-            "vidskim",
+            "optogram",
             "--root",
             str(paths.root),
             "reconfigure",
@@ -260,7 +260,7 @@ def test_cli_update_reconfigure_and_setup_sync(tmp_path: Path, monkeypatch: pyte
         sys,
         "argv",
         [
-            "vidskim",
+            "optogram",
             "--root",
             str(paths.root),
             "update",
@@ -281,7 +281,7 @@ def test_cli_update_reconfigure_and_setup_sync(tmp_path: Path, monkeypatch: pyte
         sys,
         "argv",
         [
-            "vidskim",
+            "optogram",
             "--root",
             str(paths.root),
             "setup",
@@ -303,7 +303,7 @@ def test_cli_update_reconfigure_and_setup_sync(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(
         sys,
         "argv",
-        ["vidskim", "--root", str(paths.root), "uninstall", "--yes", "--dry-run"],
+        ["optogram", "--root", str(paths.root), "uninstall", "--yes", "--dry-run"],
     )
     cli.main()
     uninst_dry = json.loads(capsys.readouterr().out)
@@ -311,11 +311,11 @@ def test_cli_update_reconfigure_and_setup_sync(tmp_path: Path, monkeypatch: pyte
     assert uninst_dry["uninstaller"].endswith(f"uninstall.{ext}")
 
     if sys.platform == "win32":
-        monkeypatch.setenv("VIDSKIM_LAUNCHER", "1")
+        monkeypatch.setenv("OPTOGRAM_LAUNCHER", "1")
         monkeypatch.setattr(
             sys,
             "argv",
-            ["vidskim", "--root", str(paths.root), "uninstall", "--yes"],
+            ["optogram", "--root", str(paths.root), "uninstall", "--yes"],
         )
         cli.main()
         uninst_handoff = json.loads(capsys.readouterr().out)

@@ -1,4 +1,4 @@
-"""Zero-dependency Clack/browse-style terminal UI for vidskim setup and downloads."""
+"""Zero-dependency Clack/browse-style terminal UI for optogram setup and downloads."""
 
 from __future__ import annotations
 

@@ -2,8 +2,8 @@ import os
 import tomllib
 from pathlib import Path
 
-from vidskim import paths as paths_module
-from vidskim.paths import APP_DIR, Paths, session_key
+from optogram import paths as paths_module
+from optogram.paths import APP_DIR, Paths, session_key
 
 
 def test_app_dir_resolves_to_repo_root_in_dev_checkout():
@@ -18,11 +18,11 @@ def test_pyproject_declares_every_src_subpackage():
     assert pyproject.exists() and src_dir.is_dir()
     data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     declared = set(data["tool"]["setuptools"]["packages"])
-    discovered = {"vidskim"}
+    discovered = {"optogram"}
     for init_file in src_dir.rglob("__init__.py"):
         rel_parts = init_file.parent.relative_to(src_dir).parts
         if rel_parts:
-            discovered.add(".".join(("vidskim", *rel_parts)))
+            discovered.add(".".join(("optogram", *rel_parts)))
     assert declared == discovered
 
 
@@ -43,13 +43,13 @@ def test_session_paths_are_hashed_and_contained(tmp_path):
     else:
         assert paths.venv_python.name == "python"
         assert paths.venv_python.parent.name == "bin"
-    assert environment["VIDSKIM_WHISPER_MODEL"] == "small"
+    assert environment["OPTOGRAM_WHISPER_MODEL"] == "small"
     assert "WATCHSKILL_DATA_DIR" not in environment
     assert "FASTEMBED_CACHE_PATH" not in environment
 
 
 def test_existing_large_whisper_model_is_reused(tmp_path, monkeypatch):
-    monkeypatch.delenv("VIDSKIM_WHISPER_MODEL", raising=False)
+    monkeypatch.delenv("OPTOGRAM_WHISPER_MODEL", raising=False)
     paths = Paths.resolve(tmp_path)
     model = paths.models / "hf" / "hub" / "models--Systran--faster-whisper-large-v3" / "snapshots" / "main"
     model.mkdir(parents=True)
@@ -64,10 +64,23 @@ def test_manifest_keeps_every_writable_path_under_root(tmp_path):
         assert value.startswith(str(tmp_path))
 
 
+def test_database_reuses_legacy_file_without_renaming_sqlite_sidecars(tmp_path):
+    paths = Paths.resolve(tmp_path)
+    assert paths.database == paths.data / "optogram.db"
+    paths.ensure_base()
+    legacy = paths.data / "vidskim.db"
+    wal = paths.data / "vidskim.db-wal"
+    legacy.touch()
+    wal.touch()
+    assert paths.database == legacy
+    assert paths.manifest()["database"] == str(legacy)
+    assert wal.exists()
+
+
 def test_normalize_session_id_respects_env_and_explicit_override(monkeypatch):
-    monkeypatch.delenv("VIDSKIM_SESSION_ID", raising=False)
+    monkeypatch.delenv("OPTOGRAM_SESSION_ID", raising=False)
     assert paths_module.normalize_session_id(None) == "default"
-    monkeypatch.setenv("VIDSKIM_SESSION_ID", "workspace_a")
+    monkeypatch.setenv("OPTOGRAM_SESSION_ID", "workspace_a")
     assert paths_module.normalize_session_id(None) == "workspace_a"
     assert paths_module.normalize_session_id("") == "workspace_a"
     assert paths_module.normalize_session_id("explicit_ses") == "explicit_ses"

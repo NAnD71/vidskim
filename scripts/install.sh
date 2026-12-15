@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Portable vidskim installer for Linux and macOS (Bash 3.2 compatible).
+# Portable optogram installer for Linux and macOS (Bash 3.2 compatible).
 # All application writes stay under the installation root, except an OpenCode
 # config explicitly requested with --global or --opencode-project.
 set -eu
 set -o pipefail
 
-ROOT="${VIDSKIM_ROOT:-}"
-PROFILE="${VIDSKIM_PROFILE:-}"
-WHISPER_MODEL="${VIDSKIM_WHISPER_MODEL:-}"
+ROOT="${OPTOGRAM_ROOT:-}"
+PROFILE="${OPTOGRAM_PROFILE:-}"
+WHISPER_MODEL="${OPTOGRAM_WHISPER_MODEL:-}"
 OPENCODE_PROJECT=""
 USE_GLOBAL=0
 RECONFIGURE=0
@@ -15,13 +15,13 @@ SKIP_DOCTOR=0
 KEEP_CACHE=0
 REBUILD=0
 DRY_RUN=0
-AGENTS="${VIDSKIM_AGENTS:-}"
+AGENTS="${OPTOGRAM_AGENTS:-}"
 ASSUME_YES=0
-if [ "${VIDSKIM_YES:-0}" = "1" ] || [ "${VIDSKIM_YES:-}" = "true" ]; then
+if [ "${OPTOGRAM_YES:-0}" = "1" ] || [ "${OPTOGRAM_YES:-}" = "true" ]; then
     ASSUME_YES=1
 fi
-VERSION="${VIDSKIM_VERSION:-}"
-GITHUB_REPO="${VIDSKIM_REPO:-}"
+VERSION="${OPTOGRAM_VERSION:-}"
+GITHUB_REPO="${OPTOGRAM_REPO:-}"
 
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 log() { printf '%s\n' "$*" >&2; }
@@ -29,13 +29,13 @@ log() { printf '%s\n' "$*" >&2; }
 usage() {
     cat <<'EOF'
 Usage: install.sh [options]
-  --root PATH               Installation root (default: ./vidskim)
+  --root PATH               Installation root (default: ./optogram)
   --profile core|full       Dependency profile (inherits existing state, default: full)
   --whisper-model MODEL     Local Whisper model: small|large-v3|none (inherits existing state)
   -a, --agent NAME          Configure harness(es): opencode, claude, codex, cursor, pi, dsh, '*', or 'none' (repeatable)
   -y, --yes                 Auto-configure every detected AI harness without prompting
   --reconfigure             Run stateful reconfiguration after install/update
-  --repo OWNER/REPO         Override GitHub repository slug (default: NAnD71/vidskim)
+  --repo OWNER/REPO         Override GitHub repository slug (default: NAnD71/optogram)
   --version TAG             Install a specific GitHub release tag (remote mode, e.g. v0.2.0)
   --opencode-project PATH   Register the plugin in PATH/opencode.json
   --global                  Register the plugin in ~/.config/opencode/opencode.json
@@ -120,7 +120,7 @@ assert_safe_root() {
 }
 
 default_root() {
-    printf '%s' "$PWD/vidskim"
+    printf '%s' "$PWD/optogram"
 }
 
 download_file() {
@@ -158,27 +158,27 @@ verify_sha256_file() {
 }
 
 fetch_remote_source() {
-    local dest_dir="$1" archive="$ROOT/cache/downloads/vidskim-src.tar.gz"
+    local dest_dir="$1" archive="$ROOT/cache/downloads/optogram-src.tar.gz"
     rm -rf "$dest_dir"
     mkdir -p "$dest_dir"
     local urls=""
     if [ -n "$VERSION" ]; then
-        urls="https://github.com/$GITHUB_REPO/releases/download/$VERSION/vidskim-$VERSION.tar.gz
+        urls="https://github.com/$GITHUB_REPO/releases/download/$VERSION/optogram-$VERSION.tar.gz
 https://github.com/$GITHUB_REPO/archive/refs/tags/$VERSION.tar.gz"
     else
-        urls="https://github.com/$GITHUB_REPO/releases/latest/download/vidskim-src.tar.gz
+        urls="https://github.com/$GITHUB_REPO/releases/latest/download/optogram-src.tar.gz
 https://github.com/$GITHUB_REPO/archive/refs/heads/main.tar.gz"
     fi
     local ok=0 url downloaded_url=""
     for url in $urls; do
-        log "Downloading vidskim source from $url"
+        log "Downloading optogram source from $url"
         if download_file "$url" "$archive" 2>/dev/null; then
             ok=1
             downloaded_url="$url"
             break
         fi
     done
-    [ "$ok" -eq 1 ] || die "Failed to download vidskim source archive from GitHub ($GITHUB_REPO)"
+    [ "$ok" -eq 1 ] || die "Failed to download optogram source archive from GitHub ($GITHUB_REPO)"
     case "$downloaded_url" in
         */releases/download/*|*/releases/latest/download/*)
             local sums_url="${downloaded_url%/*}/SHA256SUMS.txt"
@@ -193,7 +193,7 @@ https://github.com/$GITHUB_REPO/archive/refs/heads/main.tar.gz"
             fi
             ;;
     esac
-    tar -xzf "$archive" -C "$dest_dir" || die "Failed to extract vidskim source archive"
+    tar -xzf "$archive" -C "$dest_dir" || die "Failed to extract optogram source archive"
     local found=""
     found="$(find "$dest_dir" -maxdepth 2 -type f -name pyproject.toml | head -n 1 || true)"
     [ -n "$found" ] || die "Downloaded archive does not contain pyproject.toml"
@@ -246,8 +246,9 @@ main() {
     fi
     case "$WHISPER_MODEL" in small|large-v3|none) ;; *) die "--whisper-model must be small, large-v3, or none" ;; esac
     if [ -z "$GITHUB_REPO" ]; then
-        if [ -n "$previous_repo" ]; then GITHUB_REPO="$previous_repo"; else GITHUB_REPO="NAnD71/vidskim"; fi
+        if [ -n "$previous_repo" ]; then GITHUB_REPO="$previous_repo"; else GITHUB_REPO="NAnD71/optogram"; fi
     fi
+    case "$GITHUB_REPO" in [nN][aA][nN][dD]71/[vV][iI][dD][sS][kK][iI][mM]) GITHUB_REPO="NAnD71/optogram" ;; esac
 
     if [ "$DRY_RUN" -eq 1 ]; then
         local project_json="null" src_mode="local" reuse_json="false"
@@ -279,7 +280,7 @@ main() {
     esac
     if [ -e "$ROOT" ] && [ ! -d "$ROOT" ]; then die "Root exists and is not a directory: $ROOT"; fi
     if [ -d "$ROOT" ] && [ -n "$(ls -A "$ROOT" 2>/dev/null)" ] && [ ! -f "$state_path" ]; then
-        die "Refusing to use a non-empty directory not owned by vidskim: $ROOT"
+        die "Refusing to use a non-empty directory not owned by optogram: $ROOT"
     fi
     if [ -n "$OPENCODE_PROJECT" ] && [ ! -d "$OPENCODE_PROJECT" ]; then
         die "OpenCode project does not exist: $OPENCODE_PROJECT"
@@ -319,8 +320,8 @@ EOF
     export HF_HOME="$ROOT/cache/models/hf"
     export HF_HUB_CACHE="$ROOT/cache/models/hf/hub"
     export XDG_CACHE_HOME="$ROOT/cache/xdg"
-    export VIDSKIM_HOME="$ROOT"
-    export VIDSKIM_REAL_HOME="$REAL_HOME"
+    export OPTOGRAM_HOME="$ROOT"
+    export OPTOGRAM_REAL_HOME="$REAL_HOME"
     export PATH="$ROOT/bin:$ROOT/runtime/venv/bin:$PATH"
 
     local source_type="local" source_local_path="" source_ref="" source_commit="" source_repo="$GITHUB_REPO"
@@ -413,7 +414,7 @@ EOF
         large-v3) whisper_est="~3.0 GB (downloaded during install -> cache/models/hf)" ;;
     esac
     log ""
-    log "vidskim portable install ($PROFILE · whisper=$effective_whisper) -> $ROOT"
+    log "optogram portable install ($PROFILE · whisper=$effective_whisper) -> $ROOT"
     log "  Large downloads (all under portable root):"
     log "    - Isolated Python 3.12     ~35 MB  (reused if already cached)"
     log "    - Python packages [$PROFILE]  $pkg_est"
@@ -444,36 +445,36 @@ EOF
     [ -n "$python" ] || die "Virtual environment has no python executable"
     "$uv" pip install --python "$python" "$ROOT/app[$PROFILE]" || die "Dependency installation failed"
 
-    cat > "$ROOT/vidskim" <<'LAUNCHER'
+    cat > "$ROOT/optogram" <<'LAUNCHER'
 #!/bin/sh
 SELF="$0"
 while [ -L "$SELF" ]; do
     LINK="$(readlink "$SELF")"
     case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
 done
-VIDSKIM_HOME="$(cd "$(dirname "$SELF")" && pwd -P)"
-export VIDSKIM_HOME
+OPTOGRAM_HOME="$(cd "$(dirname "$SELF")" && pwd -P)"
+export OPTOGRAM_HOME
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
-export PYTHONPYCACHEPREFIX="$VIDSKIM_HOME/cache/pyc"
-export PIP_CACHE_DIR="$VIDSKIM_HOME/cache/pip"
-export UV_CACHE_DIR="$VIDSKIM_HOME/cache/uv"
-export TMPDIR="$VIDSKIM_HOME/cache/temp"
-export TEMP="$VIDSKIM_HOME/cache/temp"
-export TMP="$VIDSKIM_HOME/cache/temp"
-export HF_HOME="$VIDSKIM_HOME/cache/models/hf"
-export HF_HUB_CACHE="$VIDSKIM_HOME/cache/models/hf/hub"
-export XDG_CACHE_HOME="$VIDSKIM_HOME/cache/xdg"
-export PATH="$VIDSKIM_HOME/bin:$VIDSKIM_HOME/runtime/venv/bin:$PATH"
-mkdir -p "$VIDSKIM_HOME/cache/temp"
-if [ -x "$VIDSKIM_HOME/runtime/venv/bin/python3" ]; then
-    PY="$VIDSKIM_HOME/runtime/venv/bin/python3"
+export PYTHONPYCACHEPREFIX="$OPTOGRAM_HOME/cache/pyc"
+export PIP_CACHE_DIR="$OPTOGRAM_HOME/cache/pip"
+export UV_CACHE_DIR="$OPTOGRAM_HOME/cache/uv"
+export TMPDIR="$OPTOGRAM_HOME/cache/temp"
+export TEMP="$OPTOGRAM_HOME/cache/temp"
+export TMP="$OPTOGRAM_HOME/cache/temp"
+export HF_HOME="$OPTOGRAM_HOME/cache/models/hf"
+export HF_HUB_CACHE="$OPTOGRAM_HOME/cache/models/hf/hub"
+export XDG_CACHE_HOME="$OPTOGRAM_HOME/cache/xdg"
+export PATH="$OPTOGRAM_HOME/bin:$OPTOGRAM_HOME/runtime/venv/bin:$PATH"
+mkdir -p "$OPTOGRAM_HOME/cache/temp"
+if [ -x "$OPTOGRAM_HOME/runtime/venv/bin/python3" ]; then
+    PY="$OPTOGRAM_HOME/runtime/venv/bin/python3"
 else
-    PY="$VIDSKIM_HOME/runtime/venv/bin/python"
+    PY="$OPTOGRAM_HOME/runtime/venv/bin/python"
 fi
-exec "$PY" -m vidskim.cli "$@"
+exec "$PY" -m optogram.cli "$@"
 LAUNCHER
-    chmod 755 "$ROOT/vidskim"
+    chmod 755 "$ROOT/optogram"
 
     # Collect OpenCode config directories requested for this run.
     local config_paths="" target_dir
@@ -502,7 +503,7 @@ $config_path
 "*) continue ;; esac
         target_dir="$(dirname "$config_path")"
         if [ -f "$target_dir/opencode.jsonc" ] && [ ! -f "$config_path" ]; then
-            die "opencode.jsonc requires manual integration; add the output of 'vidskim opencode-config' instead"
+            die "opencode.jsonc requires manual integration; add the output of 'optogram opencode-config' instead"
         fi
         "$python" - register "$config_path" "$ROOT" "$plugin_path" "$ROOT/backups" <<'PYEOF' || die "Could not update $config_path"
 import json, os, shutil, sys, uuid
@@ -529,7 +530,7 @@ def owned(item):
 plugins = [item for item in plugins if not owned(item)]
 plugins.append({"package": plugin_path, "options": {"root": root}})
 config["plugins"] = plugins
-tmp = config_path + ".vidskim.tmp"
+tmp = config_path + ".optogram.tmp"
 with open(tmp, "w", encoding="utf-8") as handle:
     json.dump(config, handle, indent=2, ensure_ascii=False)
     handle.write("\n")
@@ -544,7 +545,7 @@ $config_path"
 
     local summary_file="$ROOT/cache/temp/install-summary.json"
     local app_version=""
-    app_version="$("$python" -m vidskim.cli version 2>/dev/null | head -n 1 || true)"
+    app_version="$("$python" -m optogram.cli version 2>/dev/null | head -n 1 || true)"
     [ -n "$app_version" ] || app_version="0.1.0"
     "$python" - state "$state_path" "$ROOT" "$PROFILE" "$effective_whisper" "$app_version" "$new_configs" \
         "$source_type" "$source_local_path" "$source_repo" "$source_ref" "$source_commit" > "$summary_file" <<'PYEOF'
@@ -614,7 +615,7 @@ print(json.dumps({
     "profile": profile,
     "whisperModel": whisper_model,
     "source": source,
-    "launcher": os.path.join(root, "vidskim"),
+    "launcher": os.path.join(root, "optogram"),
     "uninstall": "bash '" + os.path.join(root, "uninstall.sh") + "'",
     "openCodeConfigs": configs,
     "writableDataOutsideRoot": False,
@@ -622,31 +623,36 @@ print(json.dumps({
 PYEOF
     [ -s "$summary_file" ] || die "Could not write install state"
 
-    "$ROOT/vidskim" paths >/dev/null || die "Runtime smoke test failed"
+    local recorded_harnesses=0
+    if [ "$had_existing_state" -eq 1 ] && "$python" -c \
+        'import json, sys; s = json.load(open(sys.argv[1], encoding="utf-8-sig")); sys.exit(not (s.get("harnessConfigs") or s.get("openCodeConfigs")))' "$state_path"; then
+        recorded_harnesses=1
+    fi
+    "$ROOT/optogram" paths >/dev/null || die "Runtime smoke test failed"
     if [ "$RECONFIGURE" -eq 1 ]; then
         if [ "$SKIP_DOCTOR" -eq 1 ]; then
-            "$ROOT/vidskim" reconfigure --profile "$PROFILE" --whisper-model "$effective_whisper" --skip-doctor >&2 || die "Reconfiguration failed"
+            "$ROOT/optogram" reconfigure --profile "$PROFILE" --whisper-model "$effective_whisper" --skip-doctor >&2 || die "Reconfiguration failed"
         else
-            "$ROOT/vidskim" reconfigure --profile "$PROFILE" --whisper-model "$effective_whisper" >&2 || die "Reconfiguration failed"
+            "$ROOT/optogram" reconfigure --profile "$PROFILE" --whisper-model "$effective_whisper" >&2 || die "Reconfiguration failed"
         fi
     elif [ -n "$AGENTS" ]; then
-        "$ROOT/vidskim" setup --agent "$AGENTS" >&2 || die "Harness setup failed"
+        "$ROOT/optogram" setup --agent "$AGENTS" >&2 || die "Harness setup failed"
+    elif [ "$recorded_harnesses" -eq 1 ]; then
+        "$ROOT/optogram" setup --sync >&2 \
+            || log "Warning: harness sync reported an error; run '$ROOT/optogram setup --sync' manually"
     elif [ "$ASSUME_YES" -eq 1 ]; then
-        "$ROOT/vidskim" setup --yes >&2 || die "Harness setup failed"
-    elif [ "$had_existing_state" -eq 1 ]; then
-        "$ROOT/vidskim" setup --sync >&2 \
-            || log "Warning: harness sync reported an error; run '$ROOT/vidskim setup --sync' manually"
+        "$ROOT/optogram" setup --yes >&2 || die "Harness setup failed"
     elif [ "$remote_mode" -eq 1 ] && [ "$USE_GLOBAL" -eq 0 ] && [ -z "$OPENCODE_PROJECT" ]; then
         if [ -t 2 ] && [ -r /dev/tty ]; then
-            "$ROOT/vidskim" setup --whisper-model "$effective_whisper" </dev/tty >&2 \
-                || log "Warning: interactive harness setup did not complete; run '$ROOT/vidskim setup' manually"
+            "$ROOT/optogram" setup --whisper-model "$effective_whisper" </dev/tty >&2 \
+                || log "Warning: interactive harness setup did not complete; run '$ROOT/optogram setup' manually"
         else
-            "$ROOT/vidskim" setup --yes >&2 \
-                || log "Warning: automatic harness setup failed; run '$ROOT/vidskim setup' manually"
+            "$ROOT/optogram" setup --yes >&2 \
+                || log "Warning: automatic harness setup failed; run '$ROOT/optogram setup' manually"
         fi
     fi
     if [ "$SKIP_DOCTOR" -eq 0 ]; then
-        "$ROOT/vidskim" doctor --fix --whisper-model "$effective_whisper" >&2 || die "Portable dependency setup failed. Fix the reported network issue and rerun the installer; the existing root can be resumed safely."
+        "$ROOT/optogram" doctor --fix --whisper-model "$effective_whisper" >&2 || die "Portable dependency setup failed. Fix the reported network issue and rerun the installer; the existing root can be resumed safely."
     fi
     if [ "$KEEP_CACHE" -eq 0 ]; then
         "$uv" cache clean >/dev/null 2>&1 || log "Warning: uv cache clean failed"

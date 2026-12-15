@@ -1,13 +1,13 @@
 import pytest
 from fakes import FakeClient
 
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService, parse_time
+from optogram.paths import Paths
+from optogram.service import OptogramService, parse_time
 
 
 @pytest.mark.asyncio
 async def test_open_defaults_to_anonymous_and_supports_cached_followup(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     fake = FakeClient()
     monkeypatch.setattr(service, "_client", lambda session_id: fake)
     opened = await service.open("BV1234567890", session_id="session")
@@ -67,7 +67,7 @@ def test_time_parser():
 async def test_service_plan_falls_back_to_danmaku_and_chapters_without_subtitles(
     tmp_path, monkeypatch
 ):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     session_id = "ses_plan"
     service.store.touch_session(session_id)
     service.store.save_video(
@@ -119,7 +119,7 @@ async def test_service_plan_falls_back_to_danmaku_and_chapters_without_subtitles
 
 @pytest.mark.asyncio
 async def test_plan_and_read_auto_open_bare_bvid(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
 
     class AutoOpenClient(FakeClient):
         async def transcript(self, video, allow_credential, session_id):
@@ -164,7 +164,7 @@ async def test_plan_and_read_auto_open_bare_bvid(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_long_video_chunk_catalog_evidence_store_comment_gap_and_no_refetch(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     comment_fetches = 0
 
     class LongVideoClient(FakeClient):
@@ -217,7 +217,7 @@ async def test_long_video_chunk_catalog_evidence_store_comment_gap_and_no_refetc
     tr_last = await service.read("BV1234567890", kind="transcript", chunk=last_idx, session_id="ses_long")
     assert "片尾最终结论" in tr_last["text"]
 
-    # Unified evidence store: persisted visual OCR / windowed ASR retrieved by vidskim_ask with evidence_id
+    # Unified evidence store: persisted visual OCR / windowed ASR retrieved by optogram_ask with evidence_id
     ev_id = service.store.add_evidence(
         "ses_long",
         opened1["video_id"],
@@ -282,7 +282,7 @@ async def test_long_video_chunk_catalog_evidence_store_comment_gap_and_no_refetc
     assert any(ev["evidence_id"] == "ev_ocr_1" and "Ray Distance" in ev["text"] for ev in forked_evs)
 
     # format_compact_transcript must handle raw Whisper from/content dicts (used when persisting asr_window/asr_full)
-    from vidskim.service.formatting import format_compact_transcript
+    from optogram.service.formatting import format_compact_transcript
 
     asr_compact = format_compact_transcript(
         [{"from": 120.0, "to": 125.0, "content": "局部转写验证文本"}]
@@ -299,7 +299,7 @@ async def test_long_video_chunk_catalog_evidence_store_comment_gap_and_no_refetc
 
 @pytest.mark.asyncio
 async def test_service_subtitle_ocr_persists_evidence_and_is_searchable(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     monkeypatch.setattr(service, "_client", lambda sid: FakeClient())
     opened = await service.open("BV1234567890", session_id="ses_subocr")
 
@@ -322,7 +322,7 @@ async def test_service_subtitle_ocr_persists_evidence_and_is_searchable(tmp_path
             "credential_used": False,
         }
 
-    monkeypatch.setattr("vidskim.service.WatchRunner.scan_hard_subtitles", fake_scan)
+    monkeypatch.setattr("optogram.service.WatchRunner.scan_hard_subtitles", fake_scan)
     res = await service.read(opened["video_id"], "ses_subocr", kind="subtitle_ocr", start="00:10", end="00:30")
     assert res["ok"] is True
     assert res["evidence_id"].startswith("ev_")

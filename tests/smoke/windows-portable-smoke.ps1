@@ -1,13 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$Root = "D:\vidskim-smoke",
-    [string]$Project = "D:\vidskim-opencode-smoke"
+    [string]$Root = "D:\optogram-smoke",
+    [string]$Project = "D:\optogram-opencode-smoke"
 )
 $ErrorActionPreference = "Stop"
 $source = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $cRejected = $false
 try {
-    & "$source\scripts\install.ps1" -Root "C:\Windows\vidskim-forbidden" -DryRun 2>$null
+    & "$source\scripts\install.ps1" -Root "C:\Windows\optogram-forbidden" -DryRun 2>$null
 } catch {
     $cRejected = $true
 }
@@ -23,21 +23,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Idempotent upgrade failed" }
     foreach ($path in @(
         "$Root\runtime\venv\Scripts\python.exe",
-        "$Root\runtime\venv\Scripts\vidskim.exe",
-        "$Root\vidskim.cmd",
+        "$Root\runtime\venv\Scripts\optogram.exe",
+        "$Root\optogram.cmd",
         "$Root\uninstall.ps1",
         "$Project\opencode.json"
     )) {
         if (-not (Test-Path $path)) { throw "Missing installed file: $path" }
     }
-    & "$Root\vidskim.cmd" paths
+    & "$Root\optogram.cmd" paths
     if ($LASTEXITCODE -ne 0) { throw "paths command failed" }
-    & "$Root\vidskim.cmd" cache status
+    & "$Root\optogram.cmd" cache status
     if ($LASTEXITCODE -ne 0) { throw "cache status failed" }
-    & "$Root\vidskim.cmd" session fork default child
-    & "$Root\vidskim.cmd" session delete child --yes
-    $env:VIDSKIM_HOME = $Root
-    & "$Root\runtime\venv\Scripts\python.exe" -c "from vidskim.mcp_server import mcp; assert mcp.name == 'vidskim'"
+    & "$Root\optogram.cmd" session fork default child
+    & "$Root\optogram.cmd" session delete child --yes
+    $env:OPTOGRAM_HOME = $Root
+    & "$Root\runtime\venv\Scripts\python.exe" -c "from optogram.mcp_server import mcp; assert mcp.name == 'optogram'"
     if ($LASTEXITCODE -ne 0) { throw "MCP import failed" }
     $config = Get-Content -Raw "$Project\opencode.json" | ConvertFrom-Json
     if (@($config.plugins).Count -ne 1) { throw "OpenCode registration missing" }

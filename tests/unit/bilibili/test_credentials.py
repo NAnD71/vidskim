@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from vidskim.bilibili import CredentialError, CredentialStore
-from vidskim.bilibili.credentials import _system_keyring
-from vidskim.paths import Paths
+from optogram.bilibili import CredentialError, CredentialStore
+from optogram.bilibili.credentials import _system_keyring
+from optogram.paths import Paths
 
 
 def test_cookie_parser_requires_sessdata(tmp_path):

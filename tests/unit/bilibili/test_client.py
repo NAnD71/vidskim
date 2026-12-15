@@ -4,8 +4,8 @@ import httpx
 import pytest
 from fakes import FakeCredentials
 
-from vidskim.bilibili import BiliClient, BiliError, CredentialStore, clean_text, extract_bvid
-from vidskim.paths import Paths
+from optogram.bilibili import BiliClient, BiliError, CredentialStore, clean_text, extract_bvid
+from optogram.paths import Paths
 
 
 def test_bvid_and_text_helpers():

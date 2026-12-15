@@ -10,8 +10,8 @@ from typing import Any
 
 @lru_cache(maxsize=16)
 def load_lexicon_file(name: str) -> dict[str, Any]:
-    """Load a packaged JSON lexicon file from `vidskim.intelligence/lexicons/<name>.json`."""
-    resource = files("vidskim.intelligence").joinpath("lexicons", f"{name}.json")
+    """Load a packaged JSON lexicon file from `optogram.intelligence/lexicons/<name>.json`."""
+    resource = files("optogram.intelligence").joinpath("lexicons", f"{name}.json")
     return json.loads(resource.read_text(encoding="utf-8"))
 
 

@@ -1,4 +1,4 @@
-"""Multi-harness setup, detection, config registration, and update checks for vidskim."""
+"""Multi-harness setup, detection, config registration, and update checks for optogram."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from .agents import (
     normalize_agent_name,
 )
 from .config_io import (
+    _backup_file,
     _install_skill,
     _mcp_server_entry,
     _opencode_plugin_entry,
@@ -82,10 +83,10 @@ def print_manual_snippets(paths: Paths) -> dict[str, Any]:
         "launcher": str(launcher_path(paths)),
         "skill_source": str(_skill_source(paths)),
         "opencode_plugin": _opencode_plugin_entry(paths),
-        "mcp_servers_json": {"mcpServers": {"vidskim": _mcp_server_entry(paths)}},
-        "vscode_mcp_json": {"servers": {"vidskim": _mcp_server_entry(paths, include_stdio_type=True)}},
+        "mcp_servers_json": {"mcpServers": {"optogram": _mcp_server_entry(paths)}},
+        "vscode_mcp_json": {"servers": {"optogram": _mcp_server_entry(paths, include_stdio_type=True)}},
         "codex_toml": (
-            "[mcp_servers.vidskim]\n"
+            "[mcp_servers.optogram]\n"
             f"command = {_toml_quote(str(launcher_path(paths)))}\n"
             'args = ["serve"]\n'
         ),
@@ -104,7 +105,7 @@ def configure_agents(
     home: Path | None = None,
     opencode_project: Path | None = None,
 ) -> dict[str, Any]:
-    """Install vidskim configuration and skills into the requested harnesses."""
+    """Install optogram configuration and skills into the requested harnesses."""
     base = _real_home(home)
     layout = _agent_layout(base)
     state = _load_state(paths)
@@ -151,7 +152,7 @@ def configure_agents(
                 skills_written.append(str(primary))
                 dsh_cfg_dir = base / ".config" / "dsh"
                 if dsh_cfg_dir.exists():
-                    extra = _install_skill(paths, dsh_cfg_dir / "skills" / "vidskim", spec.mode)
+                    extra = _install_skill(paths, dsh_cfg_dir / "skills" / "optogram", spec.mode)
                     skills_written.append(str(extra))
                 harness_configs["dsh"] = {"skills": skills_written, "mode": spec.mode}
                 configured["dsh"] = {"skills": skills_written, "launcher": str(launcher_path(paths))}
@@ -176,6 +177,18 @@ def configure_agents(
                     summary["skill"] = str(skill)
                 harness_configs[agent] = record
                 configured[agent] = summary
+            # Only retire old skills recorded for this installation, and only
+            # after the matching replacement was written successfully.
+            previous = (state.get("harnessConfigs") or {}).get(agent) or {}
+            current = harness_configs[agent]
+            old_skills = [previous.get("skill"), *(previous.get("skills") or [])]
+            new_skills = [current.get("skill"), *(current.get("skills") or [])]
+            for new_skill in filter(None, new_skills):
+                new_path = Path(new_skill)
+                old_path = new_path.parent.with_name("vidskim") / new_path.name
+                if str(old_path) in old_skills and old_path.is_file():
+                    _backup_file(paths, old_path)
+                    _remove_skill(old_path)
         except Exception as exc:
             errors[agent] = str(exc)
 
@@ -190,7 +203,7 @@ def configure_agents(
 
 
 def remove_agents(paths: Paths, agents: list[str] | None = None) -> dict[str, Any]:
-    """Remove vidskim entries from previously configured harnesses."""
+    """Remove optogram entries from previously configured harnesses."""
     state = _load_state(paths)
     harness_configs: dict[str, dict[str, Any]] = dict(state.get("harnessConfigs") or {})
     opencode_configs: list[str] = list(state.get("openCodeConfigs") or [])
@@ -401,7 +414,7 @@ def run_interactive_wizard(
     )
 
     mode_label = f"v{__version__} · preview (no changes)" if preview else f"v{__version__}"
-    tui.banner("vidskim setup", mode_label)
+    tui.banner("optogram setup", mode_label)
 
     detected = detect_agents(home)
     preselected = existing_agents if existing_agents else None

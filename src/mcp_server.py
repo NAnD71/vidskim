@@ -11,10 +11,10 @@ from mcp.types import TextContent
 
 from .jobs import ProcessManager
 from .paths import normalize_session_id
-from .service import VidSkimService
+from .service import OptogramService
 
 mcp = FastMCP(
-    "vidskim",
+    "optogram",
     instructions=(
         "Token-frugal Bilibili and YouTube search and video evidence tools. "
         "Open, plan and read accept a BV ID, b23.tv link, video URL or yt:<id>. "
@@ -23,13 +23,13 @@ mcp = FastMCP(
         "All requests default to anonymous and search probes stay strictly anonymous; optional read-only personal credentials are used only for user-enabled scopes."
     ),
 )
-_service: VidSkimService | None = None
+_service: OptogramService | None = None
 
 
-def service() -> VidSkimService:
+def service() -> OptogramService:
     global _service
     if _service is None:
-        _service = VidSkimService()
+        _service = OptogramService()
     return _service
 
 
@@ -44,7 +44,7 @@ async def _with_qr_prompt(result: dict[str, Any]) -> dict[str, Any]:
 
 
 @mcp.tool
-async def vidskim_open(
+async def optogram_open(
     source: str,
     goal: str = "summary",
     depth: str = "quick",
@@ -87,7 +87,7 @@ def _visual_tool_result(result: dict[str, Any]) -> dict[str, Any] | ToolResult:
 
 
 @mcp.tool
-async def vidskim_read(
+async def optogram_read(
     video_id: str,
     kind: str = "transcript",
     query: str | None = None,
@@ -100,7 +100,7 @@ async def vidskim_read(
     detail: bool = False,
     session_id: str | None = None,
 ) -> Any:
-    """Read targeted transcript (compact [MM:SS] text + coverage/topic chapters; pass chunk=N or detail=True), comments, unified multimodal timeline slice (timeline), zero-disk-IO bottom-ROI hard-subtitle OCR (subtitle_ocr, best for <=180s targeted windows; use transcribe/vidskim_process for >180s full-video speech), local transcription (transcribe; supports targeted start/end windows), or a bounded visual window (visual; packs up to 9 frames into a patch-aligned 3x3 contact_sheet returned inline, optional roi='x,y,w,h' or preset like 'bottom_right'/'center' to zoom)."""
+    """Read targeted transcript (compact [MM:SS] text + coverage/topic chapters; pass chunk=N or detail=True), comments, unified multimodal timeline slice (timeline), zero-disk-IO bottom-ROI hard-subtitle OCR (subtitle_ocr, best for <=180s targeted windows; use transcribe/optogram_process for >180s full-video speech), local transcription (transcribe; supports targeted start/end windows), or a bounded visual window (visual; packs up to 9 frames into a patch-aligned 3x3 contact_sheet returned inline, optional roi='x,y,w,h' or preset like 'bottom_right'/'center' to zoom)."""
     result = await _with_qr_prompt(
         await service().read(
             video_id=video_id,
@@ -122,7 +122,7 @@ async def vidskim_read(
 
 
 @mcp.tool
-async def vidskim_plan(
+async def optogram_plan(
     video_id: str,
     goal: str = "summary",
     max_candidates: int = 6,
@@ -144,7 +144,7 @@ async def vidskim_plan(
 
 
 @mcp.tool
-def vidskim_assess(
+def optogram_assess(
     video_id: str,
     assessment: dict[str, Any],
     session_id: str | None = None,
@@ -154,7 +154,7 @@ def vidskim_assess(
 
 
 @mcp.tool
-def vidskim_finish(
+def optogram_finish(
     video_id: str,
     summary: str,
     goal: str = "summary",
@@ -172,7 +172,7 @@ def vidskim_finish(
 
 
 @mcp.tool
-def vidskim_ask(
+def optogram_ask(
     video_id: str,
     question: str,
     max_chars: int = 6000,
@@ -200,7 +200,7 @@ def jobs() -> ProcessManager:
 
 
 @mcp.tool
-async def vidskim_search(
+async def optogram_search(
     query: str,
     goal: str = "summary",
     related_queries: list[str] | None = None,
@@ -235,7 +235,7 @@ async def vidskim_search(
 
 
 @mcp.tool
-async def vidskim_process(
+async def optogram_process(
     video_ids: list[str],
     depth: str = "transcript",
     time_budget_s: int = 120,
@@ -267,7 +267,7 @@ async def vidskim_process(
 
 
 @mcp.tool
-async def vidskim_status(
+async def optogram_status(
     job_id: str,
     wait_seconds: float = 0,
     include_report: bool = False,
@@ -283,7 +283,7 @@ async def vidskim_status(
 
 
 @mcp.tool
-async def vidskim_cancel(
+async def optogram_cancel(
     job_id: str,
     session_id: str | None = None,
 ) -> dict[str, Any]:
@@ -292,7 +292,7 @@ async def vidskim_cancel(
 
 
 @mcp.tool
-def vidskim_jobs(session_id: str | None = None) -> dict[str, Any]:
+def optogram_jobs(session_id: str | None = None) -> dict[str, Any]:
     """List recent background jobs and their bounded status/cost records."""
     return {"status": "ok", "jobs": jobs().list(normalize_session_id(session_id))}
 

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vidskim.media import asr
+from optogram.media import asr
 
 
 def test_transcribe_wav_falls_back_to_cpu_on_cuda_runtime_dll_error(tmp_path: Path, monkeypatch):

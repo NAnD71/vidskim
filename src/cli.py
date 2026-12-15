@@ -42,7 +42,7 @@ def directory_size(path: Path) -> int:
 _CLI_HELP_EPILOG = """\
 Core commands:
   setup                 Configure / reconfigure AI harnesses & Whisper model (interactive TUI or --yes)
-  update                Update vidskim in place while preserving configuration (--check to inspect)
+  update                Update optogram in place while preserving configuration (--check to inspect)
   doctor                Check & repair portable runtime, FFmpeg, yt-dlp, and Bilibili endpoints
   uninstall             Remove harness configs, credentials, and the portable directory
   login                 Sign in to Bilibili via official QR code (read-only cookie in OS keychain)
@@ -52,7 +52,7 @@ Maintenance:
   cache                 Inspect or clean downloaded media, models, and caches
   model                 Configure optional OpenAI-compatible vision model
   session               List, fork, delete, or prune session caches
-  version               Print vidskim version
+  version               Print optogram version
 
 Agent / MCP commands:
   serve                 Run the stdio MCP server
@@ -63,12 +63,12 @@ Agent / MCP commands:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="vidskim",
+        prog="optogram",
         description="Portable Bilibili and YouTube search & video evidence MCP/CLI.",
         epilog=_CLI_HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--root", help="Portable installation root; defaults to VIDSKIM_HOME")
+    parser.add_argument("--root", help="Portable installation root; defaults to OPTOGRAM_HOME")
     commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
     commands.add_parser("version")
@@ -80,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     setup_cmd = commands.add_parser(
         "setup",
-        description="Configure or reconfigure vidskim harnesses, profile, and local Whisper model.",
+        description="Configure or reconfigure optogram harnesses, profile, and local Whisper model.",
     )
     setup_cmd.add_argument(
         "-a",
@@ -93,7 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup_cmd.add_argument("--sync", action="store_true", help="Re-apply config & skills for harnesses already recorded in install-state.json")
     setup_cmd.add_argument("--opencode-project", type=Path, help="Also register OpenCode plugin in a specific project directory")
     setup_cmd.add_argument("--list", action="store_true", help="List supported harnesses and detection status")
-    setup_cmd.add_argument("--remove", action="store_true", help="Remove vidskim from configured harnesses")
+    setup_cmd.add_argument("--remove", action="store_true", help="Remove optogram from configured harnesses")
     setup_cmd.add_argument("--preview", "--dry-run", dest="preview", action="store_true", help="Run the interactive TUI wizard without modifying files or downloading anything")
     setup_cmd.add_argument("--profile", default=None, choices=("core", "full"), help="Dependency profile (inferred from --whisper or install-state.json when omitted)")
     setup_cmd.add_argument("--whisper", "--whisper-model", dest="whisper_model", default=None, choices=("small", "large-v3", "none"), help="Local Whisper model: small | large-v3 | none ('none' uses core profile)")
@@ -117,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     update_cmd = commands.add_parser(
         "update",
-        description="Check for or install vidskim updates while preserving current configuration.",
+        description="Check for or install optogram updates while preserving current configuration.",
     )
     update_cmd.add_argument("--check", action="store_true", help="Only check for updates without modifying the installation")
     update_cmd.add_argument("--from", dest="from_source", help="Override update source: local checkout path or GitHub 'owner/repo'")
@@ -131,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     uninstall_cmd = commands.add_parser(
         "uninstall",
-        description="Remove harness configs, credentials, and the portable vidskim directory.",
+        description="Remove harness configs, credentials, and the portable optogram directory.",
     )
     uninstall_cmd.add_argument("-y", "--yes", action="store_true", help="Skip interactive confirmation prompt")
     uninstall_cmd.add_argument("--skip-keychain", action="store_true", help="Skip OS keychain cleanup (Linux/macOS)")
@@ -146,7 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     login_cmd.add_argument("--url-file", type=Path, help="Optional temp file to write the ephemeral localhost QR URL")
 
     def _add_tool_common(sub: argparse.ArgumentParser) -> None:
-        sub.add_argument("--session", default=os.environ.get("VIDSKIM_SESSION_ID"), help="Session ID (or set VIDSKIM_SESSION_ID)")
+        sub.add_argument("--session", default=os.environ.get("OPTOGRAM_SESSION_ID"), help="Session ID (or set OPTOGRAM_SESSION_ID)")
         sub.add_argument("--json", dest="json_args", help="JSON object of tool arguments (merged with CLI flags)")
 
     t_search = commands.add_parser("search")
@@ -527,9 +527,9 @@ def handle_uninstall(paths: Paths, args: argparse.Namespace) -> None:
 
 
 def handle_tool_mirror(paths: Paths, args: argparse.Namespace) -> None:
-    from .service import VidSkimService
+    from .service import OptogramService
 
-    svc = VidSkimService(paths)
+    svc = OptogramService(paths)
     extra: dict[str, Any] = {}
     if getattr(args, "json_args", None):
         parsed = json.loads(args.json_args)

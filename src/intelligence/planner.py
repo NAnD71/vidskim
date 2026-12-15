@@ -1,4 +1,4 @@
-"""Zero-download multimodal evidence planner (`vidskim_plan`).
+"""Zero-download multimodal evidence planner (`optogram_plan`).
 
 Fuses four cheap signals before downloading any video stream:
 - Transcript visual-necessity classification (`REQUIRED` / `VERIFY` / `TEXT_ONLY`) over
@@ -299,7 +299,7 @@ def build_evidence_plan(
         has_req = any(c["visual_need"] == "REQUIRED" for c in selected)
         overall = "REQUIRED" if has_req else "VERIFY"
         next_step = (
-            "Call vidskim_read(kind='visual', start, end, max_frames=2..4) only on REQUIRED/VERIFY windows; check OCR/contact_sheet before escalating."
+            "Call optogram_read(kind='visual', start, end, max_frames=2..4) only on REQUIRED/VERIFY windows; check OCR/contact_sheet before escalating."
             if segments
             else "No public subtitles; use these danmaku/comment peaks for targeted subtitle_ocr, visual OCR, or bounded transcription instead of blind full-video ASR."
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from vidskim.intelligence.topics import (
+from optogram.intelligence.topics import (
     build_fts_match_query,
     build_topic_chapters,
     fts_tokenize,

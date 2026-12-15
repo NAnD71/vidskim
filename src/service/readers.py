@@ -410,7 +410,7 @@ class ReadMixin:
         session_id = self.store.touch_session(session_id)
         video, open_error = await self._resolve_or_open(session_id, video_id)
         if open_error or not video:
-            return open_error or {"error": "video_not_open", "message": "Call vidskim_open in this session first."}
+            return open_error or {"error": "video_not_open", "message": "Call optogram_open in this session first."}
         video_id = video["id"]
         meta = video.get("metadata") or {}
         duration = float(meta.get("duration") or 0.0)

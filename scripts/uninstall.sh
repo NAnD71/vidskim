@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes a portable vidskim installation (Linux/macOS, Bash 3.2 compatible).
+# Removes a portable optogram installation (Linux/macOS, Bash 3.2 compatible).
 set -eu
 set -o pipefail
 
@@ -22,14 +22,14 @@ main() {
     root="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     state_path="$root/install-state.json"
 
-    [ -f "$state_path" ] || die "This directory is not a vidskim portable installation: $root"
+    [ -f "$state_path" ] || die "This directory is not a optogram portable installation: $root"
     case "$root" in
         /|/bin|/boot|/dev|/etc|/lib|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var|/home|/Users|/System|/Library|/Applications|/private|"${HOME:-/nonexistent}")
             die "Refusing to remove a system or home directory: $root" ;;
     esac
 
     if [ "$ASSUME_YES" -ne 1 ]; then
-        printf "Delete vidskim, all sessions, credentials, models and caches under '%s'? Type DELETE to continue: " "$root"
+        printf "Delete optogram, all sessions, credentials, models and caches under '%s'? Type DELETE to continue: " "$root"
         local answer=""
         read -r answer || true
         if [ "$answer" != "DELETE" ]; then
@@ -50,31 +50,31 @@ main() {
     local credential_ref="$root/data/private/bilibili.keyring"
     local vision_ref="$root/data/private/vision.keyring"
     if [ "$SKIP_KEYCHAIN" -eq 1 ]; then
-        warn "Skipping system-keychain cleanup; delete service 'vidskim' entries manually."
+        warn "Skipping system-keychain cleanup; delete service 'optogram' entries manually."
         local reference
         for reference in "$credential_ref" "$vision_ref"; do
             if [ -f "$reference" ]; then
-                printf 'vidskim keychain account: ' >&2
+                printf 'optogram keychain account: ' >&2
                 cat "$reference" >&2
                 printf '\n' >&2
             fi
         done
     elif [ -f "$credential_ref" ] || [ -f "$vision_ref" ]; then
-        [ -x "$root/vidskim" ] \
+        [ -x "$root/optogram" ] \
             || die "The runtime is unavailable; repair it with install.sh --rebuild-runtime, or rerun with --skip-keychain and remove the printed accounts manually."
-        "$root/vidskim" credential delete </dev/null >&2 \
+        "$root/optogram" credential delete </dev/null >&2 \
             || die "Credential cleanup failed; unlock the keychain and retry, or use --skip-keychain. The portable root was not removed."
-        "$root/vidskim" model delete </dev/null >&2 \
+        "$root/optogram" model delete </dev/null >&2 \
             || die "Model-key cleanup failed; unlock the keychain and retry, or use --skip-keychain. The portable root was not removed."
     fi
 
-    if [ -x "$root/vidskim" ]; then
-        VIDSKIM_REAL_HOME="${HOME:-}" "$root/vidskim" setup --remove </dev/null >/dev/null 2>&1 \
-            || warn "Could not run 'vidskim setup --remove'; falling back to direct OpenCode config cleanup."
+    if [ -x "$root/optogram" ]; then
+        OPTOGRAM_REAL_HOME="${HOME:-}" "$root/optogram" setup --remove </dev/null >/dev/null 2>&1 \
+            || warn "Could not run 'optogram setup --remove'; falling back to direct OpenCode config cleanup."
     fi
 
     if [ -n "$python" ]; then
-        "$python" - "$state_path" "$root" "$root/app/integrations/opencode" <<'PYEOF' || warn "Could not read install state; remove vidskim plugin entries from OpenCode configs manually."
+        "$python" - "$state_path" "$root" "$root/app/integrations/opencode" <<'PYEOF' || warn "Could not read install state; remove optogram plugin entries from OpenCode configs manually."
 import json, os, sys
 
 _, state_path, root, plugin_path = sys.argv[:4]
@@ -101,16 +101,16 @@ for config_path in state.get("openCodeConfigs") or []:
             config = json.load(handle)
         if isinstance(config, dict) and isinstance(config.get("plugins"), list):
             config["plugins"] = [item for item in config["plugins"] if not owned(item)]
-            tmp = config_path + ".vidskim.tmp"
+            tmp = config_path + ".optogram.tmp"
             with open(tmp, "w", encoding="utf-8") as handle:
                 json.dump(config, handle, indent=2, ensure_ascii=False)
                 handle.write("\n")
             os.replace(tmp, config_path)
     except Exception as error:
-        sys.stderr.write("Warning: could not edit '%s'. Remove the vidskim plugin entry manually: %s\n" % (config_path, error))
+        sys.stderr.write("Warning: could not edit '%s'. Remove the optogram plugin entry manually: %s\n" % (config_path, error))
 PYEOF
     else
-        warn "No Python found; remove vidskim plugin entries from OpenCode configs manually."
+        warn "No Python found; remove optogram plugin entries from OpenCode configs manually."
     fi
 
     # Stop any running mcp-proxy.mjs or worker referencing this portable root before deleting it.
@@ -124,7 +124,7 @@ PYEOF
     if [ -e "$root" ]; then
         die "Some files remain under $root. Close processes using that directory and retry."
     fi
-    printf 'vidskim and all portable data were removed from %s\n' "$root"
+    printf 'optogram and all portable data were removed from %s\n' "$root"
 }
 
 main

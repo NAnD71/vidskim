@@ -32,7 +32,7 @@ def state_path(paths: Paths) -> Path:
 
 def _atomic_write_json(target: Path, data: dict[str, Any]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f"{target.name}.vidskim.tmp")
+    tmp = target.with_name(f"{target.name}.optogram.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, target)
 
@@ -117,19 +117,23 @@ def install_source(state: dict[str, Any], fallback_repo: str = GITHUB_REPO) -> d
     raw = state.get("source")
     if isinstance(raw, dict):
         src_type = str(raw.get("type") or "").strip().lower()
+        repo = str(raw.get("repo") or fallback_repo)
+        renamed_repo = repo.casefold() == "nand71/vidskim"
+        if renamed_repo:
+            repo = GITHUB_REPO
         if src_type == "local" and raw.get("localPath"):
             return {
                 "type": "local",
                 "localPath": str(raw["localPath"]),
-                "repo": str(raw.get("repo") or fallback_repo),
+                "repo": repo,
                 "ref": raw.get("ref"),
                 "commit": raw.get("commit"),
             }
         if src_type == "github" or raw.get("repo"):
             return {
                 "type": "github",
-                "repo": str(raw.get("repo") or fallback_repo),
-                "ref": raw.get("ref") or "main",
+                "repo": repo,
+                "ref": "main" if renamed_repo else (raw.get("ref") or "main"),
                 "commit": raw.get("commit"),
             }
     return {

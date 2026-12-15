@@ -1,5 +1,5 @@
-from vidskim.intelligence.planner import build_evidence_plan
-from vidskim.intelligence.signals import classify_window_text, detect_danmaku_spikes
+from optogram.intelligence.planner import build_evidence_plan
+from optogram.intelligence.signals import classify_window_text, detect_danmaku_spikes
 
 
 def test_visual_necessity_classification_cases():

@@ -17,6 +17,8 @@ from typing import Any
 
 from ..paths import Paths
 
+# This is a stable storage namespace, not the displayed application name.
+# Changing it would orphan existing credentials on macOS and Linux.
 KEYRING_SERVICE = "vidskim"
 
 
@@ -421,7 +423,7 @@ def _crypt_protect(data: bytes, protect: bool) -> bytes:
     input_blob = DATA_BLOB(len(data), ctypes.cast(input_buffer, ctypes.POINTER(ctypes.c_char)))
     output_blob = DATA_BLOB()
     if protect:
-        arguments = (ctypes.byref(input_blob), "vidskim", None, None, None, 0, ctypes.byref(output_blob))
+        arguments = (ctypes.byref(input_blob), "optogram", None, None, None, 0, ctypes.byref(output_blob))
     else:
         arguments = (ctypes.byref(input_blob), None, None, None, None, 0, ctypes.byref(output_blob))
     if not function(*arguments):

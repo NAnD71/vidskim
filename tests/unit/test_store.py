@@ -3,8 +3,8 @@ import sqlite3
 import pytest
 from fakes import populate_video as populate
 
-from vidskim.paths import Paths
-from vidskim.store import Store
+from optogram.paths import Paths
+from optogram.store import Store
 
 
 def test_session_fork_and_delete_are_independent(tmp_path):
@@ -73,7 +73,7 @@ def test_failed_directory_delete_keeps_session_for_retry(tmp_path, monkeypatch):
     store = Store(paths)
     video_id = populate(store, "locked")
     monkeypatch.setattr(
-        "vidskim.store.sessions.shutil.rmtree",
+        "optogram.store.sessions.shutil.rmtree",
         lambda _path: (_ for _ in ()).throw(PermissionError("locked")),
     )
     try:

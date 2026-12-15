@@ -60,13 +60,13 @@ class SearchMixin:
             supports_fallback = "allow_credential_fallback" in params
             allow_search_fallback = self.credentials.scope_enabled("search_fallback")
 
-            vidskim_plan: list[tuple[str, str | None]] = [(query, None)]
+            optogram_plan: list[tuple[str, str | None]] = [(query, None)]
             if supports_order:
-                vidskim_plan.append((query, "stow"))
+                optogram_plan.append((query, "stow"))
                 if recency != "any":
-                    vidskim_plan.append((query, "pubdate"))
+                    optogram_plan.append((query, "pubdate"))
             for extra in variants[1:]:
-                vidskim_plan.append((extra, None))
+                optogram_plan.append((extra, None))
 
             async def fetch_bili(text: str, order: str | None):
                 try:
@@ -90,7 +90,7 @@ class SearchMixin:
                         {"platform": "bilibili", "query": text, "order": order or "totalrank", "message": str(error)},
                     )
 
-            tasks.extend(fetch_bili(text, order) for text, order in vidskim_plan)
+            tasks.extend(fetch_bili(text, order) for text, order in optogram_plan)
 
         if platform in {"youtube", "all"}:
             yt_client = self._youtube_client(session_id)

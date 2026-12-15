@@ -5,7 +5,7 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
-from vidskim.mcp_server import mcp
+from optogram.mcp_server import mcp
 
 
 @pytest.mark.asyncio
@@ -13,17 +13,17 @@ async def test_mcp_exposes_the_compact_evidence_toolset():
     async with Client(mcp) as client:
         tools = await client.list_tools()
     assert {tool.name for tool in tools} == {
-        "vidskim_open",
-        "vidskim_read",
-        "vidskim_plan",
-        "vidskim_assess",
-        "vidskim_finish",
-        "vidskim_ask",
-        "vidskim_search",
-        "vidskim_process",
-        "vidskim_status",
-        "vidskim_cancel",
-        "vidskim_jobs",
+        "optogram_open",
+        "optogram_read",
+        "optogram_plan",
+        "optogram_assess",
+        "optogram_finish",
+        "optogram_ask",
+        "optogram_search",
+        "optogram_process",
+        "optogram_status",
+        "optogram_cancel",
+        "optogram_jobs",
     }
 
 
@@ -31,23 +31,23 @@ async def test_mcp_exposes_the_compact_evidence_toolset():
 async def test_mcp_stdio_transport_handshake(tmp_path):
     transport = StdioTransport(
         command=sys.executable,
-        args=["-m", "vidskim.mcp_server"],
-        env={**os.environ, "VIDSKIM_HOME": str(tmp_path), "PYTHONUTF8": "1"},
+        args=["-m", "optogram.mcp_server"],
+        env={**os.environ, "OPTOGRAM_HOME": str(tmp_path), "PYTHONUTF8": "1"},
     )
     async with Client(transport) as client:
         tools = await client.list_tools()
     assert len(tools) == 11
     by_name = {tool.name: tool for tool in tools}
-    assert "session_id" in by_name["vidskim_status"].inputSchema["properties"]
-    assert "session_id" in by_name["vidskim_cancel"].inputSchema["properties"]
+    assert "session_id" in by_name["optogram_status"].inputSchema["properties"]
+    assert "session_id" in by_name["optogram_cancel"].inputSchema["properties"]
 
 
 def test_mcp_startup_prunes_expired_sessions(tmp_path, monkeypatch):
-    from vidskim import mcp_server
-    from vidskim.paths import Paths
-    from vidskim.service import VidSkimService
+    from optogram import mcp_server
+    from optogram.paths import Paths
+    from optogram.service import OptogramService
 
-    svc = VidSkimService(Paths.resolve(tmp_path))
+    svc = OptogramService(Paths.resolve(tmp_path))
     svc.store.touch_session("expired_ses", ttl_days=-1)
     svc.store.touch_session("active_ses", ttl_days=7)
     monkeypatch.setattr(mcp_server, "_service", svc)
@@ -62,7 +62,7 @@ def test_mcp_startup_prunes_expired_sessions(tmp_path, monkeypatch):
 async def test_mcp_visual_read_returns_inline_image_content(tmp_path, monkeypatch):
     from PIL import Image
 
-    from vidskim import mcp_server
+    from optogram import mcp_server
 
     sheet_path = tmp_path / "contact-sheet.jpg"
     Image.new("RGB", (126, 84), color=(40, 120, 200)).save(sheet_path, format="JPEG")
@@ -83,7 +83,7 @@ async def test_mcp_visual_read_returns_inline_image_content(tmp_path, monkeypatc
     monkeypatch.setattr(mcp_server, "_service", FakeService())
     async with Client(mcp) as client:
         res = await client.call_tool(
-            "vidskim_read",
+            "optogram_read",
             {"video_id": "BV1xx", "kind": "visual", "start": 0, "end": 10},
         )
     content_types = [block.type for block in res.content]

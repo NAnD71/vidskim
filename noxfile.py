@@ -98,4 +98,4 @@ def smoke(session: nox.Session) -> None:
 def live(session: nox.Session) -> None:
     """Opt-in live anonymous Bilibili health probe."""
     session.install(".")
-    session.run("python", "-m", "vidskim.cli", "doctor", "--live", *session.posargs)
+    session.run("python", "-m", "optogram.cli", "doctor", "--live", *session.posargs)

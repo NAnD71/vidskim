@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from vidskim.store import Store
+from optogram.store import Store
 
 
 class FakeCredentials:

@@ -275,7 +275,7 @@ def detect_visual_density(
             "reason": f"Video channel ({typename}) is typically visual-first.",
             "recommended_action": (
                 "Transcript alone may miss essential visual information; verify key moments with "
-                "vidskim_read(kind='visual')."
+                "optogram_read(kind='visual')."
             ),
         }
 
@@ -288,7 +288,7 @@ def detect_visual_density(
                 "matched": ["no_subtitle_track"],
                 "reason": "No soft subtitle track available; video may contain burned-in bottom subtitles or purely visual demonstrations.",
                 "recommended_action": (
-                    "Try vidskim_read(kind='subtitle_ocr', start, end) on a key window for low-cost burned-in subtitle "
+                    "Try optogram_read(kind='subtitle_ocr', start, end) on a key window for low-cost burned-in subtitle "
                     "extraction before escalating to local Whisper ASR or dense visual frames."
                 ),
             }
@@ -301,7 +301,7 @@ def detect_visual_density(
                 "reason": "Very sparse spoken text relative to duration; likely visual demo, BGM showcase, or silent tutorial.",
                 "recommended_action": (
                     "Do not assume transcript covers the whole video; inspect key windows with "
-                    "vidskim_read(kind='visual') or vidskim_read(kind='subtitle_ocr')."
+                    "optogram_read(kind='visual') or optogram_read(kind='subtitle_ocr')."
                 ),
             }
 
@@ -321,8 +321,8 @@ def detect_visual_density(
                 ],
                 "reason": "Videoshot sprites show frequent visual transitions or strong on-screen text/subtitle activity.",
                 "recommended_action": (
-                    "Inspect top videoshot transition windows with vidskim_read(kind='visual') or "
-                    "vidskim_read(kind='subtitle_ocr') rather than relying on transcript alone."
+                    "Inspect top videoshot transition windows with optogram_read(kind='visual') or "
+                    "optogram_read(kind='subtitle_ocr') rather than relying on transcript alone."
                 ),
             }
     return None

@@ -1,4 +1,4 @@
-"""Harness registry, path layouts, skill rendering, and detection for vidskim."""
+"""Harness registry, path layouts, skill rendering, and detection for optogram."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 
 from ..paths import Paths
 
-GITHUB_REPO = "NAnD71/vidskim"
+GITHUB_REPO = "NAnD71/optogram"
 SUPPORTED_AGENTS = (
     "opencode",
     "claude",
@@ -65,19 +65,19 @@ AGENT_SPECS: dict[str, AgentSpec] = {
         name="claude",
         label="Claude Code",
         mode="mcp+skill",
-        summary="Stdio MCP (~/.claude.json) + skill (~/.claude/skills/vidskim)",
+        summary="Stdio MCP (~/.claude.json) + skill (~/.claude/skills/optogram)",
     ),
     "codex": AgentSpec(
         name="codex",
         label="Codex CLI",
         mode="mcp+skill",
-        summary="Stdio MCP (~/.codex/config.toml) + skill (~/.codex/skills/vidskim)",
+        summary="Stdio MCP (~/.codex/config.toml) + skill (~/.codex/skills/optogram)",
     ),
     "cursor": AgentSpec(
         name="cursor",
         label="Cursor",
         mode="mcp+skill",
-        summary="Stdio MCP (~/.cursor/mcp.json) + skill (~/.cursor/skills/vidskim)",
+        summary="Stdio MCP (~/.cursor/mcp.json) + skill (~/.cursor/skills/optogram)",
     ),
     "vscode": AgentSpec(
         name="vscode",
@@ -151,7 +151,7 @@ AGENT_SPECS: dict[str, AgentSpec] = {
         name="omp",
         label="Oh My Pi (omp)",
         mode="mcp+skill",
-        summary="Stdio MCP (~/.omp/agent/mcp.json) + skill (~/.omp/agent/skills/vidskim)",
+        summary="Stdio MCP (~/.omp/agent/mcp.json) + skill (~/.omp/agent/skills/optogram)",
         json_key="mcpServers",
         include_stdio_type=True,
     ),
@@ -159,25 +159,25 @@ AGENT_SPECS: dict[str, AgentSpec] = {
         name="pi",
         label="pi",
         mode="skill+cli",
-        summary="Skill + direct CLI (~/.pi/agent/skills/vidskim)",
+        summary="Skill + direct CLI (~/.pi/agent/skills/optogram)",
     ),
     "dsh": AgentSpec(
         name="dsh",
         label="dsh / Agent Skills",
         mode="skill+cli",
-        summary="Skill + direct CLI (~/.agents/skills/vidskim)",
+        summary="Skill + direct CLI (~/.agents/skills/optogram)",
     ),
 }
 
 
 def launcher_path(paths: Paths) -> Path:
-    return paths.root / ("vidskim.cmd" if sys.platform == "win32" else "vidskim")
+    return paths.root / ("optogram.cmd" if sys.platform == "win32" else "optogram")
 
 
 def _real_home(home: Path | None = None) -> Path:
     if home is not None:
         return home.expanduser().resolve()
-    env_home = os.environ.get("VIDSKIM_REAL_HOME")
+    env_home = os.environ.get("OPTOGRAM_REAL_HOME")
     if env_home:
         return Path(env_home).expanduser().resolve()
     if sys.platform == "win32":
@@ -218,19 +218,19 @@ def _agent_layout(base: Path) -> dict[str, dict[str, Any]]:
             "detect_paths": [base / ".claude", base / ".claude.json"],
             "binary": "claude",
             "config": base / ".claude.json",
-            "skill_dir": base / ".claude" / "skills" / "vidskim",
+            "skill_dir": base / ".claude" / "skills" / "optogram",
         },
         "codex": {
             "detect_paths": [base / ".codex"],
             "binary": "codex",
             "config": base / ".codex" / "config.toml",
-            "skill_dir": base / ".codex" / "skills" / "vidskim",
+            "skill_dir": base / ".codex" / "skills" / "optogram",
         },
         "cursor": {
             "detect_paths": [base / ".cursor"],
             "binary": "cursor",
             "config": base / ".cursor" / "mcp.json",
-            "skill_dir": base / ".cursor" / "skills" / "vidskim",
+            "skill_dir": base / ".cursor" / "skills" / "optogram",
         },
         "vscode": {
             "detect_paths": [vscode_user],
@@ -246,7 +246,7 @@ def _agent_layout(base: Path) -> dict[str, dict[str, Any]]:
             "detect_paths": [base / ".codeium" / "windsurf"],
             "binary": "windsurf",
             "config": base / ".codeium" / "windsurf" / "mcp_config.json",
-            "skill_dir": base / ".codeium" / "windsurf" / "skills" / "vidskim",
+            "skill_dir": base / ".codeium" / "windsurf" / "skills" / "optogram",
         },
         "cline": {
             "detect_paths": [base / ".cline"],
@@ -257,7 +257,7 @@ def _agent_layout(base: Path) -> dict[str, dict[str, Any]]:
             "detect_paths": [base / ".gemini"],
             "binary": "gemini",
             "config": base / ".gemini" / "settings.json",
-            "skill_dir": base / ".gemini" / "skills" / "vidskim",
+            "skill_dir": base / ".gemini" / "skills" / "optogram",
         },
         "copilot": {
             "detect_paths": [base / ".copilot"],
@@ -293,26 +293,26 @@ def _agent_layout(base: Path) -> dict[str, dict[str, Any]]:
             "detect_paths": [base / ".omp"],
             "binary": "omp",
             "config": base / ".omp" / "agent" / "mcp.json",
-            "skill_dir": base / ".omp" / "agent" / "skills" / "vidskim",
+            "skill_dir": base / ".omp" / "agent" / "skills" / "optogram",
         },
         "pi": {
             "detect_paths": [base / ".pi"],
             "binary": "pi",
-            "skill_dir": base / ".pi" / "agent" / "skills" / "vidskim",
+            "skill_dir": base / ".pi" / "agent" / "skills" / "optogram",
         },
         "dsh": {
             "detect_paths": [base / ".config" / "dsh", base / ".dsh", base / ".agents"],
             "binary": "dsh",
-            "skill_dir": base / ".agents" / "skills" / "vidskim",
+            "skill_dir": base / ".agents" / "skills" / "optogram",
         },
     }
 
 
 def _skill_source(paths: Paths) -> Path:
-    installed = paths.root / "app" / "skills" / "vidskim" / "SKILL.md"
+    installed = paths.root / "app" / "skills" / "optogram" / "SKILL.md"
     if installed.exists():
         return installed
-    repo_fallback = Path(__file__).resolve().parents[2] / "skills" / "vidskim" / "SKILL.md"
+    repo_fallback = Path(__file__).resolve().parents[2] / "skills" / "optogram" / "SKILL.md"
     if repo_fallback.exists():
         return repo_fallback
     raise FileNotFoundError(f"Could not locate SKILL.md under {installed} or {repo_fallback}")

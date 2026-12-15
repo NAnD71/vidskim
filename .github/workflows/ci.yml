@@ -74,11 +74,11 @@ jobs:
       - name: Windows installer dry run
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/install.ps1 -Root D:\vidskim-ci -Profile core -DryRun
+        run: ./scripts/install.ps1 -Root D:\optogram-ci -Profile core -DryRun
       - name: Unix installer dry run
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          root="$RUNNER_TEMP/vidskim-dry-run"
+          root="$RUNNER_TEMP/optogram-dry-run"
           bash scripts/install.sh --root "$root" --profile core --dry-run
           test ! -e "$root"

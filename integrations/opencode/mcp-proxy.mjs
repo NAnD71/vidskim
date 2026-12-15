@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency, ultra-low-memory stdio MCP supervisor proxy for vidskim.
+ * Zero-dependency, ultra-low-memory stdio MCP supervisor proxy for optogram.
  *
- * - Keeps the host's stdio connection permanently alive across `vidskim update`
- *   and runtime rebuilds by hot-reloading the Python `vidskim.mcp_server` worker
+ * - Keeps the host's stdio connection permanently alive across `optogram update`
+ *   and runtime rebuilds by hot-reloading the Python `optogram.mcp_server` worker
  *   when `install-state.json` changes.
  * - Caches `initialize` + `tools/list` responses on disk keyed by
  *   `install-state.json` stamp so idle workspaces answer startup handshakes in
@@ -18,17 +18,17 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "no
 import path from "node:path"
 import readline from "node:readline"
 
-const root = path.resolve(process.env.VIDSKIM_HOME || process.cwd())
+const root = path.resolve(process.env.OPTOGRAM_HOME || process.cwd())
 const stateFile = path.join(root, "install-state.json")
 const cacheFile = path.join(root, "cache", "mcp-catalog-cache.json")
-const pollMs = Math.max(200, Number(process.env.VIDSKIM_PROXY_POLL_MS || 3000))
-const idleMs = Math.max(0, Number(process.env.VIDSKIM_PROXY_IDLE_MS ?? 180000))
-const catalogIdleMs = Math.max(0, Number(process.env.VIDSKIM_PROXY_CATALOG_IDLE_MS ?? 5000))
+const pollMs = Math.max(200, Number(process.env.OPTOGRAM_PROXY_POLL_MS || 3000))
+const idleMs = Math.max(0, Number(process.env.OPTOGRAM_PROXY_IDLE_MS ?? 180000))
+const catalogIdleMs = Math.max(0, Number(process.env.OPTOGRAM_PROXY_CATALOG_IDLE_MS ?? 5000))
 const jobGuardMs = 15 * 60 * 1000
 
 function resolveWorkerCommand() {
-  if (process.env.VIDSKIM_PROXY_WORKER_CMD) {
-    const parsed = JSON.parse(process.env.VIDSKIM_PROXY_WORKER_CMD)
+  if (process.env.OPTOGRAM_PROXY_WORKER_CMD) {
+    const parsed = JSON.parse(process.env.OPTOGRAM_PROXY_WORKER_CMD)
     if (Array.isArray(parsed) && parsed.length > 0) {
       return { cmd: String(parsed[0]), args: parsed.slice(1).map(String) }
     }
@@ -36,7 +36,7 @@ function resolveWorkerCommand() {
   const python = process.platform === "win32"
     ? path.join(root, "runtime", "venv", "Scripts", "python.exe")
     : path.join(root, "runtime", "venv", "bin", "python")
-  return { cmd: python, args: ["-m", "vidskim.mcp_server"] }
+  return { cmd: python, args: ["-m", "optogram.mcp_server"] }
 }
 
 function workerCommandKey() {
@@ -165,7 +165,7 @@ function spawnWorker({ replayInit = false } = {}) {
   hasToolCallSinceSpawn = false
   lastActivityAt = Date.now()
 
-  const internalInitId = replayInit && savedInitialize ? `__vidskim_reinit_${++reinitSeq}__` : null
+  const internalInitId = replayInit && savedInitialize ? `__optogram_reinit_${++reinitSeq}__` : null
   let resolveReady
   let rejectReady
   const readyPromise = replayInit && internalInitId
@@ -213,7 +213,7 @@ function spawnWorker({ replayInit = false } = {}) {
         } else if (meta.method === "tools/list") {
           liveToolsResult = msg.result
           writeCatalogCache(workerStamp, liveInitResult, liveToolsResult)
-        } else if (meta.method === "tools/call" && meta.toolName === "vidskim_status") {
+        } else if (meta.method === "tools/call" && meta.toolName === "optogram_status") {
           const st = msg.result?.structuredContent?.status ?? msg.result?.status
           if (st === "completed" || st === "failed" || st === "cancelled") {
             jobGuardUntil = 0
@@ -229,7 +229,7 @@ function spawnWorker({ replayInit = false } = {}) {
   })
 
   proc.on("error", (err) => {
-    process.stderr.write(`[vidskim-proxy] worker error: ${err.message}\n`)
+    process.stderr.write(`[optogram-proxy] worker error: ${err.message}\n`)
     if (worker === proc) {
       worker = null
       workerReady = false
@@ -255,7 +255,7 @@ function spawnWorker({ replayInit = false } = {}) {
         id,
         error: {
           code: -32000,
-          message: "vidskim worker restarted (e.g. during update); retry the tool call.",
+          message: "optogram worker restarted (e.g. during update); retry the tool call.",
         },
       })
     }
@@ -288,7 +288,7 @@ function sendToWorker(msg) {
   }
   if (msg.method === "tools/call") {
     hasToolCallSinceSpawn = true
-    if (msg.params?.name === "vidskim_process") {
+    if (msg.params?.name === "optogram_process") {
       jobGuardUntil = Date.now() + jobGuardMs
     }
   }
@@ -356,7 +356,7 @@ async function ensureWorkerReady({ forceRestart = false } = {}) {
     flushPending()
   })()
     .catch((err) => {
-      process.stderr.write(`[vidskim-proxy] worker wake/reload failed: ${err?.message ?? err}\n`)
+      process.stderr.write(`[optogram-proxy] worker wake/reload failed: ${err?.message ?? err}\n`)
     })
     .finally(() => {
       lifecycleOp = null

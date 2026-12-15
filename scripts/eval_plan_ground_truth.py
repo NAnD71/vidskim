@@ -1,6 +1,6 @@
-"""Automated ground-truth evaluation for `vidskim_plan` visual necessity labels.
+"""Automated ground-truth evaluation for `optogram_plan` visual necessity labels.
 
-Measures whether `vidskim_plan` misses windows where on-screen OCR actually contains
+Measures whether `optogram_plan` misses windows where on-screen OCR actually contains
 information absent from the spoken transcript (`TEXT_ONLY` false-negative rate).
 
 Usage:
@@ -19,8 +19,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
+from optogram.paths import Paths
+from optogram.service import OptogramService
 
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 _ASCII_TOK_RE = re.compile(r"[a-z0-9_+#.-]{2,}")
@@ -104,10 +104,10 @@ def evaluate_plan_against_ground_truth(
     plan: dict[str, Any],
     gt_windows: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Compare `vidskim_plan` window predictions against OCR-derived ground truth.
+    """Compare `optogram_plan` window predictions against OCR-derived ground truth.
 
     Computes both window-level candidate recall and the critical `text_only_fn_rate`
-    (fraction of visually informative windows that `vidskim_plan` failed to flag).
+    (fraction of visually informative windows that `optogram_plan` failed to flag).
     """
     candidates = [
         c
@@ -201,12 +201,12 @@ async def run_live_plan_ground_truth(
     min_novel_tokens: int = 8,
     min_novel_ratio: float = 0.25,
 ) -> dict[str, Any]:
-    """Run live OCR ground-truth validation of `vidskim_plan` across real public videos."""
+    """Run live OCR ground-truth validation of `optogram_plan` across real public videos."""
     per_video: list[dict[str, Any]] = []
     agg_tp = agg_fp = agg_fn = agg_tn = agg_fn_hint = 0
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-        svc = VidSkimService(Paths.resolve(Path(td)))
+        svc = OptogramService(Paths.resolve(Path(td)))
         sid = "plan_gt_eval"
 
         for bvid, goal in videos:
@@ -284,9 +284,9 @@ async def run_live_plan_ground_truth(
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Automated OCR ground-truth evaluation for vidskim_plan")
+    parser = argparse.ArgumentParser(description="Automated OCR ground-truth evaluation for optogram_plan")
     parser.add_argument("--bvids", nargs="*", help="BV IDs to evaluate (defaults to 5 diverse knowledge videos)")
-    parser.add_argument("--goal", default="理解核心步骤、图表与画面细节", help="Goal passed to vidskim_plan")
+    parser.add_argument("--goal", default="理解核心步骤、图表与画面细节", help="Goal passed to optogram_plan")
     parser.add_argument("--window-seconds", type=int, default=60)
     parser.add_argument("--max-windows", type=int, default=5)
     parser.add_argument("--max-frames", type=int, default=3)

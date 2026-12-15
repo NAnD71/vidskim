@@ -7,9 +7,9 @@ import json
 import pytest
 from fakes import FakeClient
 
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
-from vidskim.service.usage import count_tokens_real, estimate_tokens
+from optogram.paths import Paths
+from optogram.service import OptogramService
+from optogram.service.usage import count_tokens_real, estimate_tokens
 
 
 class RealisticSearchClient(FakeClient):
@@ -42,7 +42,7 @@ class RealisticSearchClient(FakeClient):
 
 @pytest.mark.asyncio
 async def test_concise_search_and_plan_stay_within_real_token_budget(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     monkeypatch.setattr(service, "_client", lambda session_id: RealisticSearchClient())
 
     concise = await service.search(

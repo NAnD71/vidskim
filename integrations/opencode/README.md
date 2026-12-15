@@ -4,12 +4,12 @@ This is a zero-dependency OpenCode V2 local plugin. Install it globally (recomme
 
 ```powershell
 # Windows
-pwsh -File .\scripts\install.ps1 -Root D:\vidskim -Global -SkipDoctor
+pwsh -File .\scripts\install.ps1 -Root D:\optogram -Global -SkipDoctor
 ```
 
 ```bash
 # Linux/macOS
-bash scripts/install.sh --root /path/to/vidskim --global --skip-doctor
+bash scripts/install.sh --root /path/to/optogram --global --skip-doctor
 ```
 
 Or add it manually to the current user's `.config/opencode/opencode.json` (global) or a project's `opencode.json` with an absolute portable root. The example below is Windows; Linux/macOS use absolute POSIX paths:
@@ -18,8 +18,8 @@ Or add it manually to the current user's `.config/opencode/opencode.json` (globa
 {
   "plugins": [
     {
-      "package": "D:\\vidskim\\app\\integrations\\opencode",
-      "options": { "root": "D:\\vidskim" }
+      "package": "D:\\optogram\\app\\integrations\\opencode",
+      "options": { "root": "D:\\optogram" }
     }
   ]
 }
@@ -27,9 +27,9 @@ Or add it manually to the current user's `.config/opencode/opencode.json` (globa
 
 What the plugin does:
 
-- Registers the `vidskim` MCP server with `pool: true` (shared connection across directories) and the `vidskim` skill.
-- Injects the active OpenCode `sessionID` into all 11 `vidskim_*` MCP calls (`vidskim_open`, `vidskim_read`, `vidskim_plan`, `vidskim_assess`, `vidskim_finish`, `vidskim_ask`, `vidskim_search`, `vidskim_process`, `vidskim_status`, `vidskim_cancel`, `vidskim_jobs`).
+- Registers the `optogram` MCP server with `pool: true` (shared connection across directories) and the `optogram` skill.
+- Injects the active OpenCode `sessionID` into all 11 `optogram_*` MCP calls (`optogram_open`, `optogram_read`, `optogram_plan`, `optogram_assess`, `optogram_finish`, `optogram_ask`, `optogram_search`, `optogram_process`, `optogram_status`, `optogram_cancel`, `optogram_jobs`).
 - Subscribes to live `session.deleted` and `session.forked` events to clean up or copy portable session caches.
-- Works seamlessly with `vidskim`'s non-blocking sidebar QR login (`qr_login_url`) when no personal credential is configured.
+- Works seamlessly with `optogram`'s non-blocking sidebar QR login (`qr_login_url`) when no personal credential is configured.
 
-Use `/mcps` in OpenCode to connect or disconnect `vidskim` on demand. If OpenCode is not running or misses a lifecycle event, the seven-day session TTL, `session prune`, and `cache clean --days N` provide bounded fallback cleanup.
+Use `/mcps` in OpenCode to connect or disconnect `optogram` on demand. If OpenCode is not running or misses a lifecycle event, the seven-day session TTL, `session prune`, and `cache clean --days N` provide bounded fallback cleanup.

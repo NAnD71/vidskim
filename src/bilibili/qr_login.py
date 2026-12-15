@@ -34,7 +34,7 @@ def _render_qr_page(svg: str, token: str) -> bytes:
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>vidskim 扫码授权</title>
+<title>optogram 扫码授权</title>
 <style>
   * {{ box-sizing: border-box; }}
   body {{
@@ -61,7 +61,7 @@ def _render_qr_page(svg: str, token: str) -> bytes:
 </head>
 <body>
   <div class="box">
-    <h1>vidskim 扫码授权</h1>
+    <h1>optogram 扫码授权</h1>
     <div class="qr" id="qr">{svg}</div>
     <div class="status" id="st">等待扫码</div>
     <div class="actions" id="act">

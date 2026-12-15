@@ -4,9 +4,9 @@ import pytest
 from fakes import FakeService
 from fakes import populate_video as populate
 
-from vidskim.jobs import ProcessManager
-from vidskim.paths import Paths
-from vidskim.store import Store
+from optogram.jobs import ProcessManager
+from optogram.paths import Paths
+from optogram.store import Store
 
 
 @pytest.mark.asyncio

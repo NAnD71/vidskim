@@ -5,7 +5,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import test from "node:test"
 
-const cliBin = path.resolve("packages/cli/bin/vidskim.mjs")
+const cliBin = path.resolve("packages/cli/bin/optogram.mjs")
 
 function runCli(args, envExtra = {}) {
   return spawnSync(process.execPath, [cliBin, ...args], {
@@ -22,21 +22,21 @@ test("npm wrapper prints help when not installed and fails cleanly on unknown su
   const cfgDir = path.join(tmp, "cfg")
   try {
     const helpRes = runCli(["--help", "--root", emptyRoot], {
-      VIDSKIM_CONFIG_DIR: cfgDir,
-      VIDSKIM_HOME: "",
-      VIDSKIM_ROOT: "",
+      OPTOGRAM_CONFIG_DIR: cfgDir,
+      OPTOGRAM_HOME: "",
+      OPTOGRAM_ROOT: "",
     })
     assert.equal(helpRes.status, 0)
-    assert.match(helpRes.stdout, /vidskim install/)
+    assert.match(helpRes.stdout, /optogram install/)
     assert.match(helpRes.stdout, /not installed yet/)
 
     const failRes = runCli(["version", "--root", emptyRoot], {
-      VIDSKIM_CONFIG_DIR: cfgDir,
-      VIDSKIM_HOME: "",
-      VIDSKIM_ROOT: "",
+      OPTOGRAM_CONFIG_DIR: cfgDir,
+      OPTOGRAM_HOME: "",
+      OPTOGRAM_ROOT: "",
     })
     assert.equal(failRes.status, 1)
-    assert.match(failRes.stderr, /Run 'vidskim install'/)
+    assert.match(failRes.stderr, /Run 'optogram install'/)
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }
@@ -52,9 +52,9 @@ test("npm wrapper install --dry-run infers core profile from --whisper none and 
     const res = runCli(
       ["install", "--root", targetRoot, "--whisper", "none", "--dry-run"],
       {
-        VIDSKIM_CONFIG_DIR: cfgDir,
-        VIDSKIM_HOME: "",
-        VIDSKIM_ROOT: "",
+        OPTOGRAM_CONFIG_DIR: cfgDir,
+        OPTOGRAM_HOME: "",
+        OPTOGRAM_ROOT: "",
       },
     )
     assert.equal(res.status, 0, res.stderr)
@@ -82,7 +82,7 @@ test("npm wrapper forwards commands via saved root.json pointer and clears point
   await writeFile(pointerPath, JSON.stringify({ root: fakeRoot }), "utf8")
 
   const isWin = process.platform === "win32"
-  const launcher = path.join(fakeRoot, isWin ? "vidskim.cmd" : "vidskim")
+  const launcher = path.join(fakeRoot, isWin ? "optogram.cmd" : "optogram")
   if (isWin) {
     await writeFile(
       launcher,
@@ -115,20 +115,47 @@ test("npm wrapper forwards commands via saved root.json pointer and clears point
 
   try {
     const ver = runCli(["version"], {
-      VIDSKIM_CONFIG_DIR: cfgDir,
-      VIDSKIM_HOME: "",
-      VIDSKIM_ROOT: "",
+      OPTOGRAM_CONFIG_DIR: cfgDir,
+      OPTOGRAM_HOME: "",
+      OPTOGRAM_ROOT: "",
     })
     assert.equal(ver.status, 0, ver.stderr)
     assert.equal(ver.stdout.trim(), "9.9.9")
 
     const uninst = runCli(["uninstall", "--yes"], {
-      VIDSKIM_CONFIG_DIR: cfgDir,
-      VIDSKIM_HOME: "",
-      VIDSKIM_ROOT: "",
+      OPTOGRAM_CONFIG_DIR: cfgDir,
+      OPTOGRAM_HOME: "",
+      OPTOGRAM_ROOT: "",
     })
     assert.equal(uninst.status, 0, uninst.stderr)
     assert.equal(existsSync(pointerPath), false)
+  } finally {
+    await rm(tmp, { recursive: true, force: true })
+  }
+})
+
+test("npm wrapper reuses the old portable root when installing under the new name", async () => {
+  const tmp = path.resolve(".npm-cli-test-legacy")
+  const legacyConfig = path.join(tmp, "cfg")
+  const legacyRoot = path.join(tmp, "portable")
+  await mkdir(legacyConfig, { recursive: true })
+  await mkdir(legacyRoot, { recursive: true })
+  try {
+    await writeFile(path.join(legacyConfig, "root.json"), JSON.stringify({ root: legacyRoot }))
+    await writeFile(path.join(legacyRoot, "install-state.json"), "{}")
+    const res = runCli(["install", "--dry-run"], {
+      HOME: tmp,
+      USERPROFILE: tmp,
+      OPTOGRAM_CONFIG_DIR: "",
+      OPTOGRAM_HOME: "",
+      OPTOGRAM_ROOT: "",
+      VIDSKIM_CONFIG_DIR: legacyConfig,
+    })
+    assert.equal(res.status, 0, res.stderr)
+    const plan = JSON.parse(res.stdout)
+    assert.equal(plan.root, legacyRoot)
+    assert.equal(plan.source.repo, "NAnD71/optogram")
+    assert.equal(plan.pointer_file, path.join(tmp, ".config", "optogram", "root.json"))
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }

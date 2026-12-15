@@ -1,17 +1,19 @@
-# vidskim
+# optogram
 
 **English** | [简体中文](README.zh-CN.md)
 
 An out-of-the-box, knowledge-oriented video retrieval and summarization tool focused on tuning-free search ranking and low-token evidence extraction, built around a progressive, on-demand evidence path.
 
-`vidskim` searches Bilibili and YouTube, locates the video segments that answer a question, and reads timestamped transcripts. It runs on Windows, Linux, and macOS as a CLI or an MCP server.
+`optogram` searches Bilibili and YouTube, locates the video segments that answer a question, and reads timestamped transcripts. It runs on Windows, Linux, and macOS as a CLI or an MCP server.
+
+An optogram is an image imprinted on the retina. Here the name refers to the few frames worth keeping: the tool starts with text and timestamps, then extracts visual evidence only where needed.
 
 ---
 
 ## Highlights
 
 - **Concise by default**: search results, visual plans, `[MM:SS]` transcripts, and ranked comments are compacted to save context tokens. Pass `detail=true` when you need full scores or raw segments.
-- **Plan before touching media**: `vidskim_plan` inspects subtitles, chapters, comment timestamps, Bilibili danmaku spikes / sprite transitions, and YouTube replay heatmaps to suggest which windows need visual inspection (`REQUIRED`, `VERIFY`, or `TEXT_ONLY`) without downloading video streams.
+- **Plan before touching media**: `optogram_plan` inspects subtitles, chapters, comment timestamps, Bilibili danmaku spikes / sprite transitions, and YouTube replay heatmaps to suggest which windows need visual inspection (`REQUIRED`, `VERIFY`, or `TEXT_ONLY`) without downloading video streams.
 - **Targeted local media tools**: bounded clip downloads via `yt-dlp --download-sections` (blocking silent full-file fallbacks on videos over 10 minutes), `ffmpeg` frame sampling with dHash deduplication, 2×2 contact sheets, RapidOCR (including pipe-based burned-in subtitle OCR), and local `faster-whisper` transcription.
 - **Anonymous by default**: all requests start anonymous, and search probes stay strictly anonymous. Optional Bilibili cookies are read-only (`SESSDATA` / `DedeUserID` only — never `bili_jct`), encrypted via Windows DPAPI, macOS Keychain, or Linux Secret Service, and gated by explicit scopes.
 - **Self-contained portable runtime**: Python, `uv`, FFmpeg, `yt-dlp`, models, caches, and SQLite live inside a single portable directory.
@@ -24,11 +26,11 @@ An out-of-the-box, knowledge-oriented video retrieval and summarization tool foc
 
 ```bash
 # Install the lightweight (~10 KB, zero-dep) CLI wrapper globally and run setup
-npm i -g vidskim
-vidskim install
+npm i -g optogram
+optogram install
 
 # Or install non-interactively
-npx -y vidskim install --yes --whisper small
+npx -y optogram install --yes --whisper small
 ```
 
 ### Remote one-liner (no Node.js required)
@@ -36,115 +38,119 @@ npx -y vidskim install --yes --whisper small
 **Linux / macOS:**
 
 ```bash
-# Installs into ./vidskim and launches interactive setup
-curl -fsSL https://raw.githubusercontent.com/NAnD71/vidskim/main/scripts/install.sh | bash
+# Installs into ./optogram and launches interactive setup
+curl -fsSL https://raw.githubusercontent.com/NAnD71/optogram/main/scripts/install.sh | bash
 
 # Non-interactive: auto-configure detected clients, or target specific ones
-curl -fsSL https://raw.githubusercontent.com/NAnD71/vidskim/main/scripts/install.sh | bash -s -- --yes
-curl -fsSL https://raw.githubusercontent.com/NAnD71/vidskim/main/scripts/install.sh | bash -s -- -a opencode -a claude -a pi
+curl -fsSL https://raw.githubusercontent.com/NAnD71/optogram/main/scripts/install.sh | bash -s -- --yes
+curl -fsSL https://raw.githubusercontent.com/NAnD71/optogram/main/scripts/install.sh | bash -s -- -a opencode -a claude -a pi
 ```
 
 **Windows (PowerShell 7 `pwsh`):**
 
 ```powershell
-# Installs into .\vidskim and launches interactive setup
-irm https://raw.githubusercontent.com/NAnD71/vidskim/main/scripts/install.ps1 | iex
+# Installs into .\optogram and launches interactive setup
+irm https://raw.githubusercontent.com/NAnD71/optogram/main/scripts/install.ps1 | iex
 
 # Non-interactive with explicit directory, clients, and Whisper model:
-$env:VIDSKIM_ROOT = "D:\vidskim"
-$env:VIDSKIM_AGENTS = "opencode,claude,cursor,pi"
-$env:VIDSKIM_WHISPER_MODEL = "small"   # small (~460 MB) | large-v3 (~3.0 GB) | none
-irm https://raw.githubusercontent.com/NAnD71/vidskim/main/scripts/install.ps1 | iex
+$env:OPTOGRAM_ROOT = "D:\optogram"
+$env:OPTOGRAM_AGENTS = "opencode,claude,cursor,pi"
+$env:OPTOGRAM_WHISPER_MODEL = "small"   # small (~460 MB) | large-v3 (~3.0 GB) | none
+irm https://raw.githubusercontent.com/NAnD71/optogram/main/scripts/install.ps1 | iex
 ```
 
 ### Local clone install
 
 ```powershell
 # Windows (PowerShell 7)
-pwsh -File .\scripts\install.ps1 -Root D:\vidskim -Yes
-pwsh -File .\scripts\install.ps1 -Root D:\vidskim -Agent opencode,pi -Profile core
-pwsh -File .\scripts\install.ps1 -Root D:\vidskim -DryRun
+pwsh -File .\scripts\install.ps1 -Root D:\optogram -Yes
+pwsh -File .\scripts\install.ps1 -Root D:\optogram -Agent opencode,pi -Profile core
+pwsh -File .\scripts\install.ps1 -Root D:\optogram -DryRun
 ```
 
 ```bash
 # Linux / macOS (Bash 3.2+)
 bash scripts/install.sh --yes
-bash scripts/install.sh --root /path/to/vidskim -a opencode -a claude --whisper-model large-v3
-bash scripts/install.sh --root /path/to/vidskim --profile core
-bash scripts/install.sh --root /path/to/vidskim --dry-run
+bash scripts/install.sh --root /path/to/optogram -a opencode -a claude --whisper-model large-v3
+bash scripts/install.sh --root /path/to/optogram --profile core
+bash scripts/install.sh --root /path/to/optogram --dry-run
 ```
 
 - **`full` profile (default)**: frames, RapidOCR, MCP/CLI, and local `faster-whisper`. Pick one Whisper model during install: `small` (~460 MB, default), `large-v3` (~3.0 GB, best on NVIDIA CUDA), or `none` (skip).
 - **`core` profile**: frames, RapidOCR, subtitles, and MCP/CLI without Whisper.
-- **Portable binaries**: `vidskim doctor --fix` downloads standalone `ffmpeg`, `ffprobe`, and `yt-dlp` into `<root>/bin/` with resumable progress.
+- **Portable binaries**: `optogram doctor --fix` downloads standalone `ffmpeg`, `ffprobe`, and `yt-dlp` into `<root>/bin/` with resumable progress.
 
 ---
 
-## Client Setup (`vidskim setup`)
+### Upgrade from `vidskim`
+
+Close any clients using the old MCP server. Run `optogram install --root <existing-install-directory>` (or pass that directory to the shell installer). Do not uninstall `vidskim` first: the uninstaller deletes the portable directory. Installing into the same root reuses the database, credentials, binaries, and models, and updates the recorded client configurations. Restart clients to load the `optogram_*` tools.
+
+## Client Setup (`optogram setup`)
 
 Run the interactive TUI anytime (`↑`/`↓` move, `Space` toggle, `a` select all), or configure non-interactively with flags:
 
 ```bash
-vidskim setup                      # interactive TUI (clients + Whisper model)
-vidskim setup --preview            # interactive dry run (no writes, no downloads)
-vidskim setup --list               # show detection status across all 18 supported clients
-vidskim setup --yes                # auto-configure every detected client
-vidskim setup -a opencode -a pi    # configure specific clients
-vidskim setup -a none              # print copy-paste MCP/plugin/CLI snippets without editing files
-vidskim setup --remove             # unregister all managed client configs and skills
+optogram setup                      # interactive TUI (clients + Whisper model)
+optogram setup --preview            # interactive dry run (no writes, no downloads)
+optogram setup --list               # show detection status across all 18 supported clients
+optogram setup --yes                # auto-configure every detected client
+optogram setup -a opencode -a pi    # configure specific clients
+optogram setup -a none              # print copy-paste MCP/plugin/CLI snippets without editing files
+optogram setup --remove             # unregister all managed client configs and skills
 ```
 
-Setup backs up existing client configuration files under `<root>/backups/`. Removal deletes the managed entries rather than restoring an older copy over later edits. Client configs and installed skills live in the clients' own directories; the npm launcher also saves a root pointer (normally `~/.config/vidskim/root.json`).
+Setup backs up existing client configuration files under `<root>/backups/`. Removal deletes the managed entries rather than restoring an older copy over later edits. Client configs and installed skills live in the clients' own directories; the npm launcher also saves a root pointer (normally `~/.config/optogram/root.json`).
 
 ### Supported Clients (18)
 
 | Status | Mode | Clients | What gets installed |
 |---|---|---|---|
 | **Verified** | **Plugin** | `opencode` | Plugin entry in `~/.config/opencode/opencode.json` (shared `pool: true` MCP, skill, per-chat `session_id`, `session.deleted`/`forked` cleanup) |
-| **Verified** | **Stdio MCP + Skill** | `claude`, `codex`, `cursor` | Standard MCP config + `skills/vidskim/SKILL.md` |
-| **Config-adapted\*** | **Stdio MCP + Skill** | `windsurf`, `gemini`, `omp` (`oh-my-pi`) | Standard MCP config + `skills/vidskim/SKILL.md` |
+| **Verified** | **Stdio MCP + Skill** | `claude`, `codex`, `cursor` | Standard MCP config + `skills/optogram/SKILL.md` |
+| **Config-adapted\*** | **Stdio MCP + Skill** | `windsurf`, `gemini`, `omp` (`oh-my-pi`) | Standard MCP config + `skills/optogram/SKILL.md` |
 | **Config-adapted\*** | **Stdio MCP** | `vscode`, `claude-desktop`, `cline`, `copilot`, `kimi`, `junie`, `trae`, `codebuddy`, `workbuddy` | Standard MCP config (`servers` for VS Code, `mcpServers` for others) |
 | **Config-adapted\*** | **Skill + CLI** | `pi`, `dsh` | `SKILL.md` pointing to the portable CLI launcher (no resident MCP process) |
 
 \* *Config-adapted clients follow each client's documented config/skill format and are covered by automated config-merge/removal tests, but have not been individually end-to-end verified in each live client app.*
 
-> **Session isolation**: OpenCode injects a per-conversation `session_id` automatically via its plugin. Other clients share the `default` session cache unless you pass `session_id` explicitly or set `VIDSKIM_SESSION_ID`. Expired sessions (7-day TTL) are pruned automatically on MCP server startup.
+> **Session isolation**: OpenCode injects a per-conversation `session_id` automatically via its plugin. Other clients share the `default` session cache unless you pass `session_id` explicitly or set `OPTOGRAM_SESSION_ID`. Expired sessions (7-day TTL) are pruned automatically on MCP server startup.
 
 ---
 
 ## Tools & CLI
 
-`open`, `plan`, and `read` accept a bare `BV` ID, `b23.tv` link, Bilibili or YouTube URL, or `yt:<id>`. Search takes a query. Ten tools have matching CLI subcommands; start background jobs with `vidskim_process` through MCP.
+`open`, `plan`, and `read` accept a bare `BV` ID, `b23.tv` link, Bilibili or YouTube URL, or `yt:<id>`. Search takes a query. Ten tools have matching CLI subcommands; start background jobs with `optogram_process` through MCP.
 
-1. **`vidskim_search`**: searches Bilibili by default; set `platform` to `youtube` or `all`. Combines multi-channel ranks (RRF), lexical coverage, and engagement smoothed toward each platform's pool median, then applies MMR to reduce duplicate titles. Ranking requires no training or user-tuned weights (fusion weights, thresholds, and diversity settings are fixed defaults). Supports `recency` date filtering and `detail=true` for full score diagnostics.
-2. **`vidskim_plan`**: locates key time windows without downloading video streams, using subtitles, description chapters, comment timestamps, Bilibili danmaku spikes and sprite transitions, or YouTube replay heatmaps. Labels windows `REQUIRED`, `VERIFY`, or `TEXT_ONLY` (advisory) and generates semantic topic chapters (`chunks`) from description anchors or TextTiling.
-3. **`vidskim_read`**: reads targeted evidence in six modes:
+1. **`optogram_search`**: searches Bilibili by default; set `platform` to `youtube` or `all`. Combines multi-channel ranks (RRF), lexical coverage, and engagement smoothed toward each platform's pool median, then applies MMR to reduce duplicate titles. Ranking requires no training or user-tuned weights (fusion weights, thresholds, and diversity settings are fixed defaults). Supports `recency` date filtering and `detail=true` for full score diagnostics.
+2. **`optogram_plan`**: locates key time windows without downloading video streams, using subtitles, description chapters, comment timestamps, Bilibili danmaku spikes and sprite transitions, or YouTube replay heatmaps. Labels windows `REQUIRED`, `VERIFY`, or `TEXT_ONLY` (advisory) and generates semantic topic chapters (`chunks`) from description anchors or TextTiling.
+3. **`optogram_read`**: reads targeted evidence in six modes:
    - `transcript`: compact `[MM:SS]` text with `coverage` tracking and `chunk=N` chapter slicing.
    - `timeline`: aligned speech, persisted OCR/ASR `evidences`, and timestamped comment anchors for a window.
    - `comments`: ranked comments with `total_comments` and `sample_warning` when only a partial slice is available.
    - `subtitle_ocr`: bottom-ROI OCR via `ffmpeg` rawvideo pipe for burned-in subtitles (best for `<=180s` windows).
    - `visual`: scene-change + uniform frames for an explicit window (max 300s), deduplicated with dHash, assembled into a 2×2 `contact_sheet`, and run through RapidOCR.
    - `transcribe`: windowed or full-video local `faster-whisper` transcription.
-4. **`vidskim_ask`**: offline SQLite FTS5 BM25 search across cached summaries, transcripts (with ±2-segment neighbor expansion, bilingual time-intent parsing such as `"12:30"`, `"at 5 minutes"`, `"最后3分钟"`, `"片尾"`, and automatic `opening_context` fallback), persisted `evidence_id` records, and comments.
-5. **Session & background jobs**: `vidskim_open`, `vidskim_assess`, `vidskim_finish`, `vidskim_process` (MCP-only; concurrency caps: metadata 4, transcribe 2, visual 1; resumable 5-min chunked ASR for `>10 min` videos), `vidskim_status`, `vidskim_cancel`, and `vidskim_jobs`.
+4. **`optogram_ask`**: offline SQLite FTS5 BM25 search across cached summaries, transcripts (with ±2-segment neighbor expansion, bilingual time-intent parsing such as `"12:30"`, `"at 5 minutes"`, `"最后3分钟"`, `"片尾"`, and automatic `opening_context` fallback), persisted `evidence_id` records, and comments.
+5. **Session & background jobs**: `optogram_open`, `optogram_assess`, `optogram_finish`, `optogram_process` (MCP-only; concurrency caps: metadata 4, transcribe 2, visual 1; resumable 5-min chunked ASR for `>10 min` videos), `optogram_status`, `optogram_cancel`, and `optogram_jobs`.
 
 ### CLI Examples
 
 ```bash
-vidskim tools
-vidskim search "Blender normal map baking" --goal "troubleshooting"
-vidskim search "voxel greedy meshing" --platform youtube --recency year
-vidskim plan BV15PVb6gEiR --goal "check UI settings"
-vidskim read BV15PVb6gEiR --kind transcript --chunk 0
-vidskim read BV15PVb6gEiR --kind subtitle_ocr --start 0 --end 120
-vidskim read BV15PVb6gEiR --kind visual --start 120 --end 160
-vidskim ask BV15PVb6gEiR "how to fix cage clipping"
+optogram tools
+optogram search "Blender normal map baking" --goal "troubleshooting"
+optogram search "voxel greedy meshing" --platform youtube --recency year
+optogram plan BV15PVb6gEiR --goal "check UI settings"
+optogram read BV15PVb6gEiR --kind transcript --chunk 0
+optogram read BV15PVb6gEiR --kind subtitle_ocr --start 0 --end 120
+optogram read BV15PVb6gEiR --kind visual --start 120 --end 160
+optogram ask BV15PVb6gEiR "how to fix cage clipping"
 
-vidskim setup                # configure clients and Whisper model (--whisper small|large-v3|none)
-vidskim update               # update in place and hot-reload MCP (--check to inspect)
-vidskim login                # Bilibili QR login (shorthand for `credential login-qr`)
-vidskim uninstall            # stop proxy/worker, remove client configs and portable directory
-vidskim version
+optogram setup                # configure clients and Whisper model (--whisper small|large-v3|none)
+optogram update               # update in place and hot-reload MCP (--check to inspect)
+optogram login                # Bilibili QR login (shorthand for `credential login-qr`)
+optogram uninstall            # stop proxy/worker, remove client configs and portable directory
+optogram version
 ```
 
 ---
@@ -163,18 +169,18 @@ Capabilities are gated by explicit per-scope toggles:
 
 ```bash
 # Recommended: official QR login (stored directly in OS Keychain / DPAPI)
-vidskim login
+optogram login
 
 # Toggle opt-in scopes and check live login/VIP health
-vidskim credential scope enable media_hd member_media search_fallback
-vidskim credential scope disable search_fallback
-vidskim credential status --live
+optogram credential scope enable media_hd member_media search_fallback
+optogram credential scope disable search_fallback
+optogram credential status --live
 
 # Manual hidden prompt or cleanup
-vidskim credential set
-vidskim credential auto-subtitle on   # or off
-vidskim credential qr-prompt on       # or off
-vidskim credential delete
+optogram credential set
+optogram credential auto-subtitle on   # or off
+optogram credential qr-prompt on       # or off
+optogram credential delete
 ```
 
 - Credentials are encrypted with **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service** (no plaintext-file fallback; secrets are never printed in tool output or logs).
@@ -186,33 +192,33 @@ vidskim credential delete
 ## Maintenance & Uninstall
 
 ```bash
-vidskim paths
-vidskim doctor --fix
-vidskim doctor --live
-vidskim cache status
-vidskim cache clean --days 7
-vidskim cache clear downloads --yes
-vidskim cache clear models --yes
-vidskim session list
+optogram paths
+optogram doctor --fix
+optogram doctor --live
+optogram cache status
+optogram cache clean --days 7
+optogram cache clear downloads --yes
+optogram cache clear models --yes
+optogram session list
 ```
 
 **Uninstall** (unregisters managed clients, removes skills and keychain entries, and deletes the portable directory):
 
 ```bash
 # Unified command (if installed via npm or launcher)
-vidskim uninstall
+optogram uninstall
 ```
 
 Or run the standalone uninstall script directly:
 
 ```powershell
 # Windows
-pwsh -File D:\vidskim\uninstall.ps1
+pwsh -File D:\optogram\uninstall.ps1
 ```
 
 ```bash
 # Linux / macOS
-bash /path/to/vidskim/uninstall.sh
+bash /path/to/optogram/uninstall.sh
 ```
 
 ---

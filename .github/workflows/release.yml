@@ -32,7 +32,7 @@ jobs:
       - run: node --test tests/plugin/opencode-plugin.test.mjs tests/plugin/npm-cli.test.mjs
 
   publish:
-    if: github.repository == 'NAnD71/vidskim' && !github.event.repository.private
+    if: github.repository == 'NAnD71/optogram' && !github.event.repository.private
     needs: verify
     runs-on: ubuntu-latest
     env:
@@ -63,13 +63,13 @@ jobs:
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
           VERSION="${{ steps.meta.outputs.version }}"
-          STAGE="release-stage/vidskim-${TAG}"
+          STAGE="release-stage/optogram-${TAG}"
           mkdir -p "$STAGE" release-assets
           cp -R pyproject.toml README.md README.zh-CN.md LICENSE src skills integrations scripts packages "$STAGE/"
-          tar -czf "release-assets/vidskim-${TAG}.tar.gz" -C release-stage "vidskim-${TAG}"
-          cp "release-assets/vidskim-${TAG}.tar.gz" "release-assets/vidskim-src.tar.gz"
-          (cd release-stage && zip -rq "../release-assets/vidskim-${TAG}.zip" "vidskim-${TAG}")
-          cp "release-assets/vidskim-${TAG}.zip" "release-assets/vidskim-src.zip"
+          tar -czf "release-assets/optogram-${TAG}.tar.gz" -C release-stage "optogram-${TAG}"
+          cp "release-assets/optogram-${TAG}.tar.gz" "release-assets/optogram-src.tar.gz"
+          (cd release-stage && zip -rq "../release-assets/optogram-${TAG}.zip" "optogram-${TAG}")
+          cp "release-assets/optogram-${TAG}.zip" "release-assets/optogram-src.zip"
           cp scripts/install.sh release-assets/install.sh
           cp scripts/install.ps1 release-assets/install.ps1
           python -m pip install build
@@ -95,7 +95,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: vidskim ${{ steps.meta.outputs.tag }}
+          name: optogram ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           body: |
             ### Quick Install
@@ -103,23 +103,23 @@ jobs:
             **npm / npx (when the matching CLI version is published to npm):**
             ```bash
             # Global CLI wrapper + interactive TUI setup
-            npm i -g vidskim
-            vidskim install
+            npm i -g optogram
+            optogram install
 
             # One-shot non-interactive / agent-friendly install
-            npx -y vidskim install --yes
+            npx -y optogram install --yes
             ```
 
             **Linux / macOS (no Node.js required):**
             ```bash
-            curl -fsSL https://github.com/NAnD71/vidskim/releases/download/${{ steps.meta.outputs.tag }}/install.sh | bash -s -- --version ${{ steps.meta.outputs.tag }} --yes
+            curl -fsSL https://github.com/NAnD71/optogram/releases/download/${{ steps.meta.outputs.tag }}/install.sh | bash -s -- --version ${{ steps.meta.outputs.tag }} --yes
             ```
 
             **Windows PowerShell (no Node.js required):**
             ```powershell
-            $env:VIDSKIM_VERSION = "${{ steps.meta.outputs.tag }}"; irm https://github.com/NAnD71/vidskim/releases/download/${{ steps.meta.outputs.tag }}/install.ps1 | iex
+            $env:OPTOGRAM_VERSION = "${{ steps.meta.outputs.tag }}"; irm https://github.com/NAnD71/optogram/releases/download/${{ steps.meta.outputs.tag }}/install.ps1 | iex
             ```
 
-            After installing, manage everything with `vidskim setup`, `vidskim update`, `vidskim doctor`, `vidskim login`, and `vidskim uninstall`.
+            After installing, manage everything with `optogram setup`, `optogram update`, `optogram doctor`, `optogram login`, and `optogram uninstall`.
           files: |
             release-assets/*

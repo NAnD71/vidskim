@@ -9,9 +9,9 @@ import plugin, { reconcileEvent, resolveMcpCommand } from "../../integrations/op
 
 const root = path.resolve(".plugin-test-root")
 
-test("OpenCode plugin registers MCP and injects only vidskim session IDs", async () => {
+test("OpenCode plugin registers MCP and injects only optogram session IDs", async () => {
   await rm(root, { recursive: true, force: true })
-  const skillDirectory = path.join(root, "app", "skills", "vidskim")
+  const skillDirectory = path.join(root, "app", "skills", "optogram")
   await mkdir(skillDirectory, { recursive: true })
   await writeFile(path.join(skillDirectory, "SKILL.md"), "# test skill")
   let mcp
@@ -30,27 +30,27 @@ test("OpenCode plugin registers MCP and injects only vidskim session IDs", async
   }
   const dispose = await plugin.setup(ctx)
   assert.equal(mcp.type, "local")
-  assert.equal(mcp.environment.VIDSKIM_HOME, root)
+  assert.equal(mcp.environment.OPTOGRAM_HOME, root)
   assert.equal(mcp.command[0], process.execPath)
   assert.equal(mcp.command[1], path.join(root, "app", "integrations", "opencode", "mcp-proxy.mjs"))
   assert.ok(mcp.environment.PATH.startsWith(`${path.join(root, "bin")}${path.delimiter}`))
   assert.equal(mcp.environment.TMPDIR, path.join(root, "cache", "temp"))
-  assert.equal(skill.id, "vidskim")
+  assert.equal(skill.id, "optogram")
 
   const input = { source: "BV1234567890" }
-  before({ tool: "vidskim_vidskim_open", input, sessionID: "ses_123" })
+  before({ tool: "optogram_optogram_open", input, sessionID: "ses_123" })
   assert.equal(input.session_id, "ses_123")
   const unrelated = {}
   before({ tool: "read", input: unrelated, sessionID: "ses_123" })
   assert.equal(unrelated.session_id, undefined)
   const processInput = { video_ids: ["BV1234567890"] }
-  before({ tool: "vidskim_vidskim_process", input: processInput, sessionID: "ses_123" })
+  before({ tool: "optogram_optogram_process", input: processInput, sessionID: "ses_123" })
   assert.equal(processInput.session_id, "ses_123")
   const planInput = { video_id: "BV1234567890_p1" }
-  before({ tool: "vidskim_vidskim_plan", input: planInput, sessionID: "ses_123" })
+  before({ tool: "optogram_optogram_plan", input: planInput, sessionID: "ses_123" })
   assert.equal(planInput.session_id, "ses_123")
   const attemptedCrossSession = { session_id: "explicit-other-session" }
-  before({ tool: "vidskim_read", input: attemptedCrossSession, sessionID: "ses_123" })
+  before({ tool: "optogram_read", input: attemptedCrossSession, sessionID: "ses_123" })
   assert.equal(attemptedCrossSession.session_id, "ses_123")
   dispose()
   await rm(root, { recursive: true, force: true })
@@ -91,7 +91,7 @@ test("resolveMcpCommand avoids compiled host execPath and falls back to portable
   // Without node/bun on PATH, falls back directly to portable Python MCP server
   assert.deepEqual(
     resolveMcpCommand(fakeConfig, proxyScript, compiledHost),
-    [fakeConfig.python, "-m", "vidskim.mcp_server"],
+    [fakeConfig.python, "-m", "optogram.mcp_server"],
   )
 
   // With node on PATH (including Windows mixed-case `Path`), uses node + hot-reload proxy
@@ -134,9 +134,9 @@ test("mcp-proxy hot-reloads worker when install-state.json changes without dropp
   const child = spawn(process.execPath, [proxyScript], {
     env: {
       ...process.env,
-      VIDSKIM_HOME: proxyRoot,
-      VIDSKIM_PROXY_POLL_MS: "60000",
-      VIDSKIM_PROXY_WORKER_CMD: JSON.stringify([process.execPath, fakeWorker]),
+      OPTOGRAM_HOME: proxyRoot,
+      OPTOGRAM_PROXY_POLL_MS: "60000",
+      OPTOGRAM_PROXY_WORKER_CMD: JSON.stringify([process.execPath, fakeWorker]),
     },
     stdio: ["pipe", "pipe", "pipe"],
   })
@@ -180,7 +180,7 @@ test("mcp-proxy hot-reloads worker when install-state.json changes without dropp
     const pid1 = res1.result.pid
     assert.ok(pid1 > 0)
 
-    // Simulate `vidskim update` writing a new install-state.json
+    // Simulate `optogram update` writing a new install-state.json
     await new Promise((r) => setTimeout(r, 30))
     await writeFile(statePath, JSON.stringify({ version: 2, updatedAt: "v2-updated-longer" }))
 
@@ -224,7 +224,7 @@ test("mcp-proxy caches catalog on disk and sleeps idle workers until next tools/
       '  if (msg.method === "initialize") {',
       '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: {} } }) + "\\n")',
       '  } else if (msg.method === "tools/list") {',
-      '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "vidskim_jobs" }] } }) + "\\n")',
+      '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "optogram_jobs" }] } }) + "\\n")',
       '  } else if (msg.method === "tools/call") {',
       '    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { pid: process.pid } }) + "\\n")',
       '  }',
@@ -237,11 +237,11 @@ test("mcp-proxy caches catalog on disk and sleeps idle workers until next tools/
     const child = spawn(process.execPath, [proxyScript], {
       env: {
         ...process.env,
-        VIDSKIM_HOME: proxyRoot,
-        VIDSKIM_PROXY_POLL_MS: "200",
-        VIDSKIM_PROXY_IDLE_MS: "250",
-        VIDSKIM_PROXY_CATALOG_IDLE_MS: "250",
-        VIDSKIM_PROXY_WORKER_CMD: JSON.stringify([process.execPath, fakeWorker]),
+        OPTOGRAM_HOME: proxyRoot,
+        OPTOGRAM_PROXY_POLL_MS: "200",
+        OPTOGRAM_PROXY_IDLE_MS: "250",
+        OPTOGRAM_PROXY_CATALOG_IDLE_MS: "250",
+        OPTOGRAM_PROXY_WORKER_CMD: JSON.stringify([process.execPath, fakeWorker]),
       },
       stdio: ["pipe", "pipe", "pipe"],
     })
@@ -294,7 +294,7 @@ test("mcp-proxy caches catalog on disk and sleeps idle workers until next tools/
     p1.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`)
     p1.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })}\n`)
     const list1 = await p1.waitFor((m) => m.id === 2)
-    assert.equal(list1.result.tools[0].name, "vidskim_jobs")
+    assert.equal(list1.result.tools[0].name, "optogram_jobs")
 
     // Wait for idle sleep to shut down worker #1
     await new Promise((r) => setTimeout(r, 900))
@@ -305,14 +305,14 @@ test("mcp-proxy caches catalog on disk and sleeps idle workers until next tools/
     await p2.waitFor((m) => m.id === 10)
     p2.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 11, method: "tools/list", params: {} })}\n`)
     const list2 = await p2.waitFor((m) => m.id === 11)
-    assert.equal(list2.result.tools[0].name, "vidskim_jobs")
+    assert.equal(list2.result.tools[0].name, "optogram_jobs")
 
     const { readFileSync } = await import("node:fs")
     const spawnsBeforeCall = readFileSync(spawnCounter, "utf8").trim().split(/\r?\n/).filter(Boolean)
     assert.equal(spawnsBeforeCall.length, 1)
 
     // Calling a tool on sleeping proxy 1 transparently wakes a fresh worker
-    p1.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "vidskim_jobs" } })}\n`)
+    p1.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "optogram_jobs" } })}\n`)
     const callRes = await p1.waitFor((m) => m.id === 3)
     assert.ok(callRes.result.pid > 0)
     assert.notEqual(String(callRes.result.pid), spawnsBeforeCall[0])

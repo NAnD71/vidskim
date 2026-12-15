@@ -1,13 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$Root = $env:VIDSKIM_ROOT,
+    [string]$Root = $env:OPTOGRAM_ROOT,
     [ValidateSet("", "core", "full")]
     [string]$Profile = "",
     [ValidateSet("", "small", "large-v3", "none")]
     [string]$WhisperModel = "",
     [string[]]$Agent,
     [switch]$Yes,
-    [string]$Version = $env:VIDSKIM_VERSION,
+    [string]$Version = $env:OPTOGRAM_VERSION,
     [string]$Repo = "",
     [string]$OpenCodeProject,
     [switch]$Global,
@@ -20,10 +20,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not $Agent -and $env:VIDSKIM_AGENTS) {
-    $Agent = @($env:VIDSKIM_AGENTS -split ',' | Where-Object { $_.Trim() })
+if (-not $Agent -and $env:OPTOGRAM_AGENTS) {
+    $Agent = @($env:OPTOGRAM_AGENTS -split ',' | Where-Object { $_.Trim() })
 }
-if (-not $Yes -and ($env:VIDSKIM_YES -eq "1" -or $env:VIDSKIM_YES -eq "true")) {
+if (-not $Yes -and ($env:OPTOGRAM_YES -eq "1" -or $env:OPTOGRAM_YES -eq "true")) {
     $Yes = $true
 }
 $localSource = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { "" }
@@ -86,15 +86,15 @@ function Get-RemoteSource {
     )
     if (Test-Path $DestDir) { Remove-Item -Recurse -Force $DestDir }
     New-Item -ItemType Directory -Path $DestDir -Force | Out-Null
-    $archive = "$Root\cache\downloads\vidskim-src.zip"
+    $archive = "$Root\cache\downloads\optogram-src.zip"
     $urls = if ($Version) {
         @(
-            "https://github.com/$RepoSlug/releases/download/$Version/vidskim-$Version.zip",
+            "https://github.com/$RepoSlug/releases/download/$Version/optogram-$Version.zip",
             "https://github.com/$RepoSlug/archive/refs/tags/$Version.zip"
         )
     } else {
         @(
-            "https://github.com/$RepoSlug/releases/latest/download/vidskim-src.zip",
+            "https://github.com/$RepoSlug/releases/latest/download/optogram-src.zip",
             "https://github.com/$RepoSlug/archive/refs/heads/main.zip"
         )
     }
@@ -102,7 +102,7 @@ function Get-RemoteSource {
     $downloadedUri = ""
     foreach ($uri in $urls) {
         try {
-            Write-Host "Downloading vidskim source from $uri"
+            Write-Host "Downloading optogram source from $uri"
             Invoke-WebRequest -Uri $uri -OutFile $archive
             $downloaded = $true
             $downloadedUri = $uri
@@ -112,7 +112,7 @@ function Get-RemoteSource {
         }
     }
     if (-not $downloaded) {
-        throw "Failed to download vidskim source archive from GitHub ($RepoSlug)"
+        throw "Failed to download optogram source archive from GitHub ($RepoSlug)"
     }
     if ($downloadedUri -match '/releases/(download/[^/]+|latest/download)/([^/]+)$') {
         $assetName = $Matches[2]
@@ -147,7 +147,7 @@ function Resolve-InstallRoot {
     if ($Requested) {
         return [IO.Path]::GetFullPath($Requested)
     }
-    return Join-Path (Get-Location).Path "vidskim"
+    return Join-Path (Get-Location).Path "optogram"
 }
 
 function Assert-SafeRoot {
@@ -178,8 +178,8 @@ if (Test-Path $statePath) {
 # Inherit persisted settings when flags / env vars are omitted on re-run or update.
 $resolvedProfile = if ($Profile) {
     $Profile
-} elseif ($env:VIDSKIM_PROFILE) {
-    $env:VIDSKIM_PROFILE
+} elseif ($env:OPTOGRAM_PROFILE) {
+    $env:OPTOGRAM_PROFILE
 } elseif ($previousState -and $previousState.profile -in @("core", "full")) {
     $previousState.profile
 } else {
@@ -191,8 +191,8 @@ if ($resolvedProfile -notin @("core", "full")) {
 
 $resolvedWhisper = if ($WhisperModel) {
     $WhisperModel
-} elseif ($env:VIDSKIM_WHISPER_MODEL) {
-    $env:VIDSKIM_WHISPER_MODEL
+} elseif ($env:OPTOGRAM_WHISPER_MODEL) {
+    $env:OPTOGRAM_WHISPER_MODEL
 } elseif ($previousState -and $previousState.whisperModel -in @("small", "large-v3", "none")) {
     $previousState.whisperModel
 } elseif ($resolvedProfile -eq "core") {
@@ -213,13 +213,14 @@ if ($previousState -and $previousState.source -and $previousState.source.repo) {
 }
 $githubRepo = if ($Repo) {
     $Repo
-} elseif ($env:VIDSKIM_REPO) {
-    $env:VIDSKIM_REPO
+} elseif ($env:OPTOGRAM_REPO) {
+    $env:OPTOGRAM_REPO
 } elseif ($previousRepo) {
     $previousRepo
 } else {
-    "NAnD71/vidskim"
+    "NAnD71/optogram"
 }
+if ($githubRepo -ieq "NAnD71/vidskim") { $githubRepo = "NAnD71/optogram" }
 
 $plan = [ordered]@{
     root = $Root
@@ -266,8 +267,8 @@ $env:PYTHONIOENCODING = "utf-8"
 $env:HF_HOME = "$Root\cache\models\hf"
 $env:HF_HUB_CACHE = "$Root\cache\models\hf\hub"
 $env:XDG_CACHE_HOME = "$Root\cache\xdg"
-$env:VIDSKIM_HOME = $Root
-$env:VIDSKIM_REAL_HOME = $env:USERPROFILE
+$env:OPTOGRAM_HOME = $Root
+$env:OPTOGRAM_REAL_HOME = $env:USERPROFILE
 $env:PATH = "$Root\bin;$Root\runtime\venv\Scripts;$env:PATH"
 
 $profileChanged = $previousState -and $previousState.profile -and ($previousState.profile -ne $resolvedProfile)
@@ -343,7 +344,7 @@ $whisperEst = switch ($resolvedWhisper) {
 }
 $pkgEstimate = if ($resolvedProfile -eq "full") { "~270 MB (fastmcp, Pillow, RapidOCR, faster-whisper)" } else { "~90 MB (fastmcp, Pillow, RapidOCR)" }
 Write-Host ""
-Write-Host "vidskim portable install ($resolvedProfile, whisper=$resolvedWhisper) -> $Root" -ForegroundColor Cyan
+Write-Host "optogram portable install ($resolvedProfile, whisper=$resolvedWhisper) -> $Root" -ForegroundColor Cyan
 Write-Host "  Large downloads (all under portable root):" -ForegroundColor DarkGray
 Write-Host "    - Isolated Python 3.12     ~35 MB  (reused if already cached)" -ForegroundColor DarkGray
 Write-Host "    - Python packages [$resolvedProfile]  $pkgEstimate" -ForegroundColor DarkGray
@@ -373,8 +374,8 @@ if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
 $launcher = @'
 @echo off
 setlocal
-set "VIDSKIM_HOME=%~dp0"
-set "VIDSKIM_LAUNCHER=1"
+set "OPTOGRAM_HOME=%~dp0"
+set "OPTOGRAM_LAUNCHER=1"
 set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 set "PYTHONPYCACHEPREFIX=%~dp0cache\pyc"
@@ -387,7 +388,7 @@ set "HF_HUB_CACHE=%~dp0cache\models\hf\hub"
 set "XDG_CACHE_HOME=%~dp0cache\xdg"
 set "PATH=%~dp0bin;%~dp0runtime\venv\Scripts;%PATH%"
 if not exist "%~dp0cache\temp" mkdir "%~dp0cache\temp"
-"%~dp0runtime\venv\Scripts\python.exe" -m vidskim.cli %*
+"%~dp0runtime\venv\Scripts\python.exe" -m optogram.cli %*
 set "BW_EXIT=%ERRORLEVEL%"
 if not "%BW_EXIT%"=="0" exit /b %BW_EXIT%
 if exist "%~dp0cache\temp\pending-handoff.txt" goto :run_handoff
@@ -413,7 +414,7 @@ set "BW_EXIT=%ERRORLEVEL%"
 del /f /q "%~dp0cache\temp\pending-update.ps1" >nul 2>nul
 exit /b %BW_EXIT%
 '@
-$launcherPath = "$Root\vidskim.cmd"
+$launcherPath = "$Root\optogram.cmd"
 $existingLauncher = if (Test-Path $launcherPath) { Get-Content -Raw $launcherPath } else { "" }
 if ($existingLauncher.Trim() -ne $launcher.Trim()) {
     Set-Content -Path $launcherPath -Value $launcher -Encoding ascii
@@ -475,7 +476,7 @@ $installedAt = if ($previousState -and $previousState.installedAt) {
     [DateTimeOffset]::Now.ToString("o")
 }
 $nowIso = [DateTimeOffset]::Now.ToString("o")
-$appVersion = (& $python -m vidskim.cli version 2>$null | Select-Object -First 1)
+$appVersion = (& $python -m optogram.cli version 2>$null | Select-Object -First 1)
 if (-not $appVersion) { $appVersion = "0.1.0" }
 
 $state = [ordered]@{
@@ -492,7 +493,7 @@ $state = [ordered]@{
 }
 $state | ConvertTo-Json -Depth 10 | Set-Content -Path $statePath -Encoding utf8
 
-& $python -m vidskim.cli paths | Out-Null
+& $python -m optogram.cli paths | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Runtime smoke test failed" }
 
 $hasRecordedHarnesses = ($configurations.Count -gt 0) -or (
@@ -500,30 +501,30 @@ $hasRecordedHarnesses = ($configurations.Count -gt 0) -or (
 )
 
 if ($Reconfigure) {
-    $reconfigArgs = @("-m", "vidskim.cli", "reconfigure", "--profile", $resolvedProfile, "--whisper-model", $resolvedWhisper)
+    $reconfigArgs = @("-m", "optogram.cli", "reconfigure", "--profile", $resolvedProfile, "--whisper-model", $resolvedWhisper)
     if ($SkipDoctor) { $reconfigArgs += "--skip-doctor" }
     & $python @reconfigArgs | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Reconfiguration failed" }
 } elseif ($Agent -and $Agent.Count -gt 0) {
-    $setupArgs = @("-m", "vidskim.cli", "setup")
+    $setupArgs = @("-m", "optogram.cli", "setup")
     foreach ($a in $Agent) { $setupArgs += @("--agent", $a) }
     & $python @setupArgs | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Harness setup failed" }
-} elseif ($Yes) {
-    & $python -m vidskim.cli setup --yes | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Harness setup failed" }
 } elseif ($previousState -and $hasRecordedHarnesses) {
-    & $python -m vidskim.cli setup --sync | Out-Host
-    if ($LASTEXITCODE -ne 0) { Write-Warning "Harness sync reported an error; run '$Root\vidskim.cmd setup --sync' manually." }
+    & $python -m optogram.cli setup --sync | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Harness sync reported an error; run '$Root\optogram.cmd setup --sync' manually." }
+} elseif ($Yes) {
+    & $python -m optogram.cli setup --yes | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Harness setup failed" }
 } elseif ($remoteMode -and -not $Global -and -not $OpenCodeProject) {
-    & $python -m vidskim.cli setup --whisper-model $resolvedWhisper | Out-Host
+    & $python -m optogram.cli setup --whisper-model $resolvedWhisper | Out-Host
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Harness setup did not complete; run '$Root\vidskim.cmd setup' manually."
+        Write-Warning "Harness setup did not complete; run '$Root\optogram.cmd setup' manually."
     }
 }
 
 if (-not $SkipDoctor) {
-    & $python -m vidskim.cli doctor --fix --whisper-model $resolvedWhisper
+    & $python -m optogram.cli doctor --fix --whisper-model $resolvedWhisper
     if ($LASTEXITCODE -ne 0) {
         throw "Portable dependency setup failed. Fix the reported network issue and rerun the installer; the existing root can be resumed safely."
     }
@@ -541,7 +542,7 @@ $finalState = Get-Content -Raw $statePath | ConvertFrom-Json
     profile = $finalState.profile
     whisperModel = $finalState.whisperModel
     source = $finalState.source
-    launcher = "$Root\vidskim.cmd"
+    launcher = "$Root\optogram.cmd"
     uninstall = "pwsh -File '$Root\uninstall.ps1'"
     openCodeConfigs = @($finalState.openCodeConfigs)
     writableDataOutsideRoot = $false

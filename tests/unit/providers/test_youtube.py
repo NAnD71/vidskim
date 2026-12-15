@@ -8,17 +8,17 @@ from typing import Any
 
 import pytest
 
-from vidskim.intelligence import ranking
-from vidskim.paths import Paths
-from vidskim.providers import detect_platform, extract_youtube_id
-from vidskim.providers.youtube import (
+from optogram.intelligence import ranking
+from optogram.paths import Paths
+from optogram.providers import detect_platform, extract_youtube_id
+from optogram.providers.youtube import (
     YouTubeClient,
     _candidate_subtitle_tracks,
     extract_heatmap_spikes,
     parse_json3_subtitles,
     parse_vtt_subtitles,
 )
-from vidskim.service import VidSkimService
+from optogram.service import OptogramService
 
 
 def test_detect_platform_and_extract_youtube_id():
@@ -136,7 +136,7 @@ def test_cross_platform_ranking_does_not_penalize_youtube_without_favorites():
 
 def test_service_youtube_open_plan_and_search(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     paths = Paths.resolve(tmp_path / "portable")
-    svc = VidSkimService(paths)
+    svc = OptogramService(paths)
 
     class FakeYTClient(YouTubeClient):
         async def search_videos(self, query: str, session_id: str, *, page: int = 1, limit: int = 20, order: str | None = None):
@@ -234,7 +234,7 @@ def test_youtube_subtitle_candidates_prefer_original_non_translated_tracks():
 
 def test_youtube_recency_uses_sp_filter_and_keeps_verified_items_without_timestamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     paths = Paths.resolve(tmp_path / "portable")
-    svc = VidSkimService(paths)
+    svc = OptogramService(paths)
     seen_args: list[list[str]] = []
 
     class CaptureYTClient(YouTubeClient):
@@ -265,7 +265,7 @@ def test_youtube_recency_uses_sp_filter_and_keeps_verified_items_without_timesta
 
 def test_read_empty_transcript_includes_status_and_next_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     paths = Paths.resolve(tmp_path / "portable")
-    svc = VidSkimService(paths)
+    svc = OptogramService(paths)
 
     class EmptySubYTClient(YouTubeClient):
         async def metadata(self, yt_id: str, session_id: str, *, include_comments: bool = False) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 import pytest
 
-from vidskim.media.frames import PIL_AVAILABLE, gate_roi_rgb_stream, optimize_frames, parse_roi
+from optogram.media.frames import PIL_AVAILABLE, gate_roi_rgb_stream, optimize_frames, parse_roi
 
 
 def test_optimize_frames_deduplicates_identical_files(tmp_path):

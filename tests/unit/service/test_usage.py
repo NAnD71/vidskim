@@ -1,6 +1,6 @@
 import time
 
-from vidskim.service.usage import (
+from optogram.service.usage import (
     estimate_depth_cost,
     estimate_tokens,
     evidence_usage,

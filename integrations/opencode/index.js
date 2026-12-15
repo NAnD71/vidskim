@@ -5,7 +5,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 
 const execute = promisify(execFile)
-const toolNames = /vidskim_(open|read|plan|assess|finish|ask|search|process|status|cancel|jobs)$/
+const toolNames = /optogram_(open|read|plan|assess|finish|ask|search|process|status|cancel|jobs)$/
 const jsRuntimePattern = /(?:^|[\\/])(node|bun)(?:\.exe)?$/i
 
 function findExecutable(names, pathEnv) {
@@ -44,13 +44,13 @@ export function resolveMcpCommand(config, proxyScript, execPath = process.execPa
   if (runtime) {
     return [runtime, proxyScript]
   }
-  return [config.python, "-m", "vidskim.mcp_server"]
+  return [config.python, "-m", "optogram.mcp_server"]
 }
 
 function configuration(options) {
   const root = path.resolve(String(options?.root ?? ""))
   if (!options?.root || !path.isAbsolute(root)) {
-    throw new Error("vidskim requires an absolute options.root")
+    throw new Error("optogram requires an absolute options.root")
   }
   const python = process.platform === "win32"
     ? path.join(root, "runtime", "venv", "Scripts", "python.exe")
@@ -66,7 +66,7 @@ function configuration(options) {
   }
   const environment = {
     ...inherited,
-    VIDSKIM_HOME: root,
+    OPTOGRAM_HOME: root,
     PYTHONUTF8: "1",
     PYTHONIOENCODING: "utf-8",
     PYTHONPYCACHEPREFIX: path.join(root, "cache", "pyc"),
@@ -86,7 +86,7 @@ function configuration(options) {
 }
 
 async function manage(config, arguments_) {
-  await execute(config.python, ["-m", "vidskim.cli", ...arguments_], {
+  await execute(config.python, ["-m", "optogram.cli", ...arguments_], {
     cwd: config.root,
     env: config.environment,
     windowsHide: true,
@@ -109,12 +109,12 @@ export async function reconcileEvent(event, config, run = manage) {
 }
 
 export default {
-  id: "vidskim",
+  id: "optogram",
   async setup(ctx) {
     const config = configuration(ctx.options)
     await ctx.mcp.transform((editor) => {
       const proxyScript = path.join(config.root, "app", "integrations", "opencode", "mcp-proxy.mjs")
-      editor.set("vidskim", {
+      editor.set("optogram", {
         type: "local",
         command: resolveMcpCommand(config, proxyScript),
         cwd: config.root,
@@ -133,19 +133,19 @@ export default {
     })
 
     try {
-      const skillPath = path.join(config.root, "app", "skills", "vidskim", "SKILL.md")
+      const skillPath = path.join(config.root, "app", "skills", "optogram", "SKILL.md")
       const content = await readFile(skillPath, "utf8")
       await ctx.skill.transform((editor) => {
         editor.add({
-          id: "vidskim",
-          name: "vidskim",
+          id: "optogram",
+          name: "optogram",
           description: "Search Bilibili and YouTube videos and read timestamped evidence with session-scoped cleanup.",
           path: skillPath,
           content,
         })
       })
     } catch (error) {
-      console.error("vidskim skill registration failed", error)
+      console.error("optogram skill registration failed", error)
     }
 
     const controller = new AbortController()
@@ -158,11 +158,11 @@ export default {
           try {
             await reconcileEvent(event, config)
           } catch (error) {
-            console.error(`vidskim ${event.type} cache reconciliation failed`, error)
+            console.error(`optogram ${event.type} cache reconciliation failed`, error)
           }
         }
       } catch (error) {
-        if (!controller.signal.aborted) console.error("vidskim event subscription failed", error)
+        if (!controller.signal.aborted) console.error("optogram event subscription failed", error)
       }
     })()
     return () => controller.abort()

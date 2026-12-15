@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 
 from .paths import normalize_session_id
-from .service import VidSkimService
+from .service import OptogramService
 from .service.usage import estimate_depth_cost, evidence_usage
 from .store import Store
 
@@ -22,7 +22,7 @@ class ProcessManager:
 
     def create(
         self,
-        service: VidSkimService,
+        service: OptogramService,
         video_ids: list[str],
         depth: str,
         session_id: str | None,
@@ -47,7 +47,7 @@ class ProcessManager:
                         "video_id": video_id,
                         "status": "failed",
                         "complete": False,
-                        "errors": [{"code": "video_not_open", "message": "Call vidskim_open first or enable auto_open"}],
+                        "errors": [{"code": "video_not_open", "message": "Call optogram_open first or enable auto_open"}],
                     }
                 )
                 continue
@@ -94,7 +94,7 @@ class ProcessManager:
     async def _run_job(
         self,
         job_id: str,
-        service: VidSkimService,
+        service: OptogramService,
         video_id: str,
         depth: str,
         session_id: str,

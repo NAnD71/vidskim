@@ -10,7 +10,7 @@ import pytest
 
 def _load_benchmark_module():
     script_path = Path(__file__).resolve().parents[3] / "scripts" / "benchmark.py"
-    spec = importlib.util.spec_from_file_location("vidskim_benchmark", script_path)
+    spec = importlib.util.spec_from_file_location("optogram_benchmark", script_path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

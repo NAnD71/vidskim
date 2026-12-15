@@ -1,4 +1,4 @@
-"""Config file IO (JSON/TOML/OpenCode/Skill install & removal) for vidskim."""
+"""Config file IO (JSON/TOML/OpenCode/Skill install & removal) for optogram."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import tomllib
 import uuid
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,7 @@ def _backup_file(paths: Paths, target: Path) -> Path | None:
 
 def _atomic_write(target: Path, text: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f"{target.name}.vidskim.tmp")
+    tmp = target.with_name(f"{target.name}.optogram.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, target)
 
@@ -65,12 +66,19 @@ def _opencode_plugin_entry(paths: Paths) -> dict[str, Any]:
     }
 
 
+def _is_legacy_server(paths: Paths, entry: Any) -> bool:
+    launcher = launcher_path(paths)
+    old_launcher = launcher.with_name("vidskim.cmd" if launcher.suffix == ".cmd" else "vidskim")
+    command = entry.get("command") if isinstance(entry, dict) else None
+    return isinstance(command, str) and Path(command) == old_launcher
+
+
 def _upsert_opencode(paths: Paths, config_dir: Path) -> Path:
     jsonc = config_dir / "opencode.jsonc"
     config_path = config_dir / "opencode.json"
     if jsonc.exists() and not config_path.exists():
         raise ValueError(
-            f"{jsonc} requires manual integration; run `vidskim setup --agent none` for the snippet."
+            f"{jsonc} requires manual integration; run `optogram setup --agent none` for the snippet."
         )
     data = _read_json(config_path) if config_path.exists() else {"$schema": "https://opencode.ai/config.json"}
     plugins = data.get("plugins")
@@ -134,7 +142,9 @@ def _upsert_json_mcp(
     servers = data.get(json_key)
     if not isinstance(servers, dict):
         servers = {}
-    servers["vidskim"] = _mcp_server_entry(paths, include_stdio_type=include_stdio_type)
+    if _is_legacy_server(paths, servers.get("vidskim")):
+        del servers["vidskim"]
+    servers["optogram"] = _mcp_server_entry(paths, include_stdio_type=include_stdio_type)
     data[json_key] = servers
     _write_json(paths, config_path, data)
     return config_path
@@ -145,15 +155,18 @@ def _remove_json_mcp(paths: Paths, config_path: Path, *, json_key: str = "mcpSer
         return False
     data = _read_json(config_path)
     servers = data.get(json_key)
-    if not isinstance(servers, dict) or "vidskim" not in servers:
+    if not isinstance(servers, dict) or "optogram" not in servers:
         return False
-    del servers["vidskim"]
+    del servers["optogram"]
     data[json_key] = servers
     _write_json(paths, config_path, data)
     return True
 
 
 _CODEX_SECTION_RE = re.compile(
+    r"(?ms)^\[mcp_servers\.optogram\]\r?\n(?:(?!^\[).*\r?\n?)*"
+)
+_LEGACY_CODEX_SECTION_RE = re.compile(
     r"(?ms)^\[mcp_servers\.vidskim\]\r?\n(?:(?!^\[).*\r?\n?)*"
 )
 
@@ -164,9 +177,17 @@ def _toml_quote(value: str) -> str:
 
 def _upsert_codex_toml(paths: Paths, config_path: Path) -> Path:
     existing = config_path.read_text(encoding="utf-8-sig") if config_path.exists() else ""
+    legacy = _LEGACY_CODEX_SECTION_RE.search(existing)
+    if legacy:
+        try:
+            entry = tomllib.loads(legacy[0])["mcp_servers"]["vidskim"]
+        except (tomllib.TOMLDecodeError, KeyError):
+            entry = None
+        if _is_legacy_server(paths, entry):
+            existing = existing[:legacy.start()] + existing[legacy.end():]
     cleaned = _CODEX_SECTION_RE.sub("", existing).rstrip()
     section = (
-        "[mcp_servers.vidskim]\n"
+        "[mcp_servers.optogram]\n"
         f"command = {_toml_quote(str(launcher_path(paths)))}\n"
         'args = ["serve"]\n'
     )

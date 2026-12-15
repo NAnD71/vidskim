@@ -1,6 +1,6 @@
 {
-  "name": "vidskim",
-  "version": "0.1.5",
+  "name": "optogram",
+  "version": "0.1.6",
   "description": "Portable CLI for searching Bilibili and YouTube videos and reading timestamped evidence",
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "bin": {
-    "vidskim": "./bin/vidskim.mjs"
+    "optogram": "./bin/optogram.mjs"
   },
   "files": [
     "bin/",
@@ -26,9 +26,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/NAnD71/vidskim.git",
+    "url": "https://github.com/NAnD71/optogram.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/NAnD71/vidskim",
+  "homepage": "https://github.com/NAnD71/optogram",
   "dependencies": {}
 }

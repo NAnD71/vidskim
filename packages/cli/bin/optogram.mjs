@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency CLI wrapper for portable vidskim.
+ * Zero-dependency CLI wrapper for portable optogram.
  *
  * Keeps Python, FFmpeg, yt-dlp, models, and caches inside a single portable
- * directory while giving users and AI agents one clean global `vidskim`
+ * directory while giving users and AI agents one clean global `optogram`
  * command across Windows, macOS, and Linux.
  */
 
@@ -12,19 +12,19 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import os from "node:os"
 import path from "node:path"
 
-const DEFAULT_REPO = "NAnD71/vidskim"
+const DEFAULT_REPO = "NAnD71/optogram"
 
 function pointerFilePath() {
-  const override = process.env.VIDSKIM_CONFIG_DIR
+  const override = process.env.OPTOGRAM_CONFIG_DIR
   const base = override
     ? path.resolve(override)
-    : path.join(os.homedir(), ".config", "vidskim")
+    : path.join(os.homedir(), ".config", "optogram")
   return path.join(base, "root.json")
 }
 
-function readSavedRoot() {
+function readSavedRoot(file = pointerFilePath()) {
   try {
-    const raw = readFileSync(pointerFilePath(), "utf8")
+    const raw = readFileSync(file, "utf8")
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed.root === "string" && parsed.root.trim()) {
       return path.resolve(parsed.root.trim())
@@ -62,12 +62,12 @@ function defaultPortableRoot() {
   if (process.platform === "win32") {
     for (const drive of ["D", "E", "F", "G"]) {
       if (existsSync(`${drive}:\\`)) {
-        return `${drive}:\\vidskim`
+        return `${drive}:\\optogram`
       }
     }
-    return path.join(os.homedir(), "vidskim")
+    return path.join(os.homedir(), "optogram")
   }
-  return path.join(os.homedir(), ".local", "share", "vidskim")
+  return path.join(os.homedir(), ".local", "share", "optogram")
 }
 
 function extractFlagValue(argv, names) {
@@ -88,17 +88,22 @@ function extractFlagValue(argv, names) {
 function resolveRoot(argv) {
   const fromFlag = extractFlagValue(argv, ["--root", "-Root"])
   if (fromFlag) return path.resolve(fromFlag)
-  if (process.env.VIDSKIM_HOME) return path.resolve(process.env.VIDSKIM_HOME)
-  if (process.env.VIDSKIM_ROOT) return path.resolve(process.env.VIDSKIM_ROOT)
+  if (process.env.OPTOGRAM_HOME) return path.resolve(process.env.OPTOGRAM_HOME)
+  if (process.env.OPTOGRAM_ROOT) return path.resolve(process.env.OPTOGRAM_ROOT)
   const saved = readSavedRoot()
   if (saved) return saved
+  if (!process.env.OPTOGRAM_CONFIG_DIR) {
+    const legacyConfig = process.env.VIDSKIM_CONFIG_DIR || path.join(os.homedir(), ".config", "vidskim")
+    const legacyRoot = readSavedRoot(path.join(legacyConfig, "root.json"))
+    if (legacyRoot && existsSync(path.join(legacyRoot, "install-state.json"))) return legacyRoot
+  }
   return defaultPortableRoot()
 }
 
 function launcherForRoot(root) {
   return process.platform === "win32"
-    ? path.join(root, "vidskim.cmd")
-    : path.join(root, "vidskim")
+    ? path.join(root, "optogram.cmd")
+    : path.join(root, "optogram")
 }
 
 function isInteractiveTty() {
@@ -110,16 +115,16 @@ function printWrapperHelp(root) {
   const status = installed ? `installed at ${root}` : `not installed yet (default target: ${root})`
   process.stdout.write(
     [
-      "vidskim — Portable Bilibili and YouTube search & video evidence MCP/CLI",
+      "optogram — Portable Bilibili and YouTube search & video evidence MCP/CLI",
       `Status: ${status}`,
       "",
       "Core commands:",
-      "  vidskim install      Install portable runtime & configure AI harnesses (TUI or --yes)",
-      "  vidskim setup        Configure / reconfigure AI harnesses & Whisper model",
-      "  vidskim update       Update in place while preserving configuration",
-      "  vidskim doctor       Check & repair portable runtime, FFmpeg, yt-dlp, endpoints",
-      "  vidskim login        Official Bilibili QR login (read-only cookie in OS keychain)",
-      "  vidskim uninstall    Remove harness configs, credentials & portable directory",
+      "  optogram install      Install portable runtime & configure AI harnesses (TUI or --yes)",
+      "  optogram setup        Configure / reconfigure AI harnesses & Whisper model",
+      "  optogram update       Update in place while preserving configuration",
+      "  optogram doctor       Check & repair portable runtime, FFmpeg, yt-dlp, endpoints",
+      "  optogram login        Official Bilibili QR login (read-only cookie in OS keychain)",
+      "  optogram uninstall    Remove harness configs, credentials & portable directory",
       "",
       "Install options:",
       "  --root PATH             Portable installation directory",
@@ -140,8 +145,8 @@ function parseInstallArgs(args) {
     profile: null,
     agents: [],
     yes: false,
-    repo: process.env.VIDSKIM_REPO || null,
-    version: process.env.VIDSKIM_VERSION || null,
+    repo: process.env.OPTOGRAM_REPO || null,
+    version: process.env.OPTOGRAM_VERSION || null,
     rebuildRuntime: false,
     skipDoctor: false,
     dryRun: false,
@@ -197,7 +202,7 @@ async function downloadInstaller(repo, version) {
   for (const url of urls) {
     try {
       const resp = await fetch(url, {
-        headers: { "User-Agent": "vidskim-npm-cli" },
+        headers: { "User-Agent": "optogram-npm-cli" },
         redirect: "follow",
       })
       if (!resp.ok) {
@@ -205,7 +210,7 @@ async function downloadInstaller(repo, version) {
         continue
       }
       const text = await resp.text()
-      const dest = path.join(os.tmpdir(), `vidskim-${scriptName}`)
+      const dest = path.join(os.tmpdir(), `optogram-${scriptName}`)
       writeFileSync(dest, text, "utf8")
       return dest
     } catch (err) {
@@ -250,8 +255,8 @@ async function runInstall(subArgs) {
   }
 
   const installerPath = await downloadInstaller(repo, opts.version)
-  const env = { ...process.env, VIDSKIM_REPO: repo }
-  if (opts.version) env.VIDSKIM_VERSION = opts.version
+  const env = { ...process.env, OPTOGRAM_REPO: repo }
+  if (opts.version) env.OPTOGRAM_VERSION = opts.version
 
   let result
   if (process.platform === "win32") {
@@ -309,8 +314,8 @@ function forwardToPortable(root, argv) {
   const launcher = launcherForRoot(root)
   if (!existsSync(launcher)) {
     process.stderr.write(
-      `vidskim is not installed at ${root}.\n` +
-        "Run 'vidskim install' (or 'npx -y vidskim install --yes' in non-interactive shells) first.\n",
+      `optogram is not installed at ${root}.\n` +
+        "Run 'optogram install' (or 'npx -y optogram install --yes' in non-interactive shells) first.\n",
     )
     return 1
   }
@@ -323,7 +328,7 @@ function forwardToPortable(root, argv) {
       const res = spawnSync(process.execPath, [proxyScript], {
         stdio: "inherit",
         cwd: root,
-        env: { ...process.env, VIDSKIM_HOME: root },
+        env: { ...process.env, OPTOGRAM_HOME: root },
       })
       return res.status ?? 0
     }
@@ -333,12 +338,12 @@ function forwardToPortable(root, argv) {
   if (process.platform === "win32") {
     res = spawnSync("cmd.exe", ["/d", "/s", "/c", launcher, ...cleanArgv], {
       stdio: "inherit",
-      env: { ...process.env, VIDSKIM_HOME: root },
+      env: { ...process.env, OPTOGRAM_HOME: root },
     })
   } else {
     res = spawnSync(launcher, cleanArgv, {
       stdio: "inherit",
-      env: { ...process.env, VIDSKIM_HOME: root },
+      env: { ...process.env, OPTOGRAM_HOME: root },
     })
   }
 
@@ -373,7 +378,7 @@ async function main() {
       const code = await runInstall(argv.slice(1))
       process.exit(code)
     } catch (err) {
-      process.stderr.write(`vidskim install failed: ${err?.message ?? err}\n`)
+      process.stderr.write(`optogram install failed: ${err?.message ?? err}\n`)
       process.exit(1)
     }
   }

@@ -8,23 +8,25 @@ from pathlib import Path
 
 import pytest
 
-from vidskim import cli
-from vidskim.paths import Paths
-from vidskim.setup import (
+from optogram import cli
+from optogram.paths import Paths
+from optogram.setup import (
     SUPPORTED_AGENTS,
     configure_agents,
     detect_agents,
     print_manual_snippets,
     remove_agents,
+    save_state,
+    sync_configured_agents,
 )
 
 
 def _seed_skill(root: Path) -> Paths:
     paths = Paths.resolve(root)
     paths.ensure_base()
-    skill_dir = paths.root / "app" / "skills" / "vidskim"
+    skill_dir = paths.root / "app" / "skills" / "optogram"
     skill_dir.mkdir(parents=True, exist_ok=True)
-    (skill_dir / "SKILL.md").write_text("---\nname: vidskim\n---\n# Test Skill\n", encoding="utf-8")
+    (skill_dir / "SKILL.md").write_text("---\nname: optogram\n---\n# Test Skill\n", encoding="utf-8")
     return paths
 
 
@@ -41,6 +43,36 @@ def test_detect_agents_finds_existing_harness_directories(tmp_path: Path):
     assert detected["claude"]["detected"] is True
     assert detected["omp"]["detected"] is True
     assert detected["pi"]["detected"] is True
+
+
+def test_sync_migrates_only_client_entries_owned_by_the_old_install(tmp_path: Path):
+    paths = _seed_skill(tmp_path / "portable")
+    home = tmp_path / "home"
+    home.mkdir()
+    old_launcher = paths.root / ("vidskim.cmd" if sys.platform == "win32" else "vidskim")
+    old_skill = home / ".claude" / "skills" / "vidskim" / "SKILL.md"
+    old_skill.parent.mkdir(parents=True)
+    old_skill.write_text("old skill", encoding="utf-8")
+    claude = home / ".claude.json"
+    claude.write_text(json.dumps({"mcpServers": {
+        "vidskim": {"command": str(old_launcher), "args": ["serve"]},
+        "other": {"command": "echo"},
+    }}), encoding="utf-8")
+    codex = home / ".codex" / "config.toml"
+    codex.parent.mkdir()
+    codex.write_text('[mcp_servers.vidskim]\ncommand = "elsewhere"\n', encoding="utf-8")
+    save_state(paths, {"harnessConfigs": {
+        "claude": {"config": str(claude), "skill": str(old_skill)},
+        "codex": {"config": str(codex)},
+    }})
+
+    result = sync_configured_agents(paths, home=home)
+    assert not result["errors"]
+    assert set(json.loads(claude.read_text(encoding="utf-8"))["mcpServers"]) == {"optogram", "other"}
+    assert not old_skill.exists()
+    assert old_skill.parent.with_name("optogram").joinpath("SKILL.md").exists()
+    assert '[mcp_servers.vidskim]\ncommand = "elsewhere"' in codex.read_text(encoding="utf-8")
+    assert "[mcp_servers.optogram]" in codex.read_text(encoding="utf-8")
 
 
 def test_configure_and_remove_all_harnesses_cleanly(tmp_path: Path):
@@ -66,7 +98,7 @@ def test_configure_and_remove_all_harnesses_cleanly(tmp_path: Path):
     assert result["errors"] == {}
     assert set(result["configured"].keys()) == set(SUPPORTED_AGENTS)
 
-    # OpenCode preserves other plugins and registers vidskim
+    # OpenCode preserves other plugins and registers optogram
     oc = json.loads((opencode_dir / "opencode.json").read_text(encoding="utf-8"))
     assert len(oc["plugins"]) == 2
     assert any(p.get("options", {}).get("root") == str(paths.root) for p in oc["plugins"])
@@ -74,36 +106,36 @@ def test_configure_and_remove_all_harnesses_cleanly(tmp_path: Path):
     # Claude Code & Cursor preserve existing servers and install SKILL.md
     claude_cfg = json.loads((fake_home / ".claude.json").read_text(encoding="utf-8"))
     assert "keep-me" in claude_cfg["mcpServers"]
-    assert claude_cfg["mcpServers"]["vidskim"]["args"] == ["serve"]
-    assert (fake_home / ".claude" / "skills" / "vidskim" / "SKILL.md").exists()
+    assert claude_cfg["mcpServers"]["optogram"]["args"] == ["serve"]
+    assert (fake_home / ".claude" / "skills" / "optogram" / "SKILL.md").exists()
     assert (fake_home / ".cursor" / "mcp.json").exists()
-    assert (fake_home / ".cursor" / "skills" / "vidskim" / "SKILL.md").exists()
+    assert (fake_home / ".cursor" / "skills" / "optogram" / "SKILL.md").exists()
 
     # VS Code uses `servers` with `type: "stdio"`
     vscode_cfg = json.loads(Path(result["configured"]["vscode"]["config"]).read_text(encoding="utf-8"))
-    assert vscode_cfg["servers"]["vidskim"]["type"] == "stdio"
-    assert vscode_cfg["servers"]["vidskim"]["args"] == ["serve"]
+    assert vscode_cfg["servers"]["optogram"]["type"] == "stdio"
+    assert vscode_cfg["servers"]["optogram"]["args"] == ["serve"]
 
     # Windsurf, Gemini, Cline, Copilot, Kimi, Junie, Trae, CodeBuddy, WorkBuddy, Claude Desktop
     for name in ("windsurf", "gemini", "cline", "copilot", "kimi", "junie", "trae", "codebuddy", "workbuddy", "claude-desktop"):
         cfg_file = Path(result["configured"][name]["config"])
         assert cfg_file.exists(), f"missing config for {name}"
         data = json.loads(cfg_file.read_text(encoding="utf-8"))
-        assert "vidskim" in data["mcpServers"]
-    assert (fake_home / ".codeium" / "windsurf" / "skills" / "vidskim" / "SKILL.md").exists()
-    assert (fake_home / ".gemini" / "skills" / "vidskim" / "SKILL.md").exists()
+        assert "optogram" in data["mcpServers"]
+    assert (fake_home / ".codeium" / "windsurf" / "skills" / "optogram" / "SKILL.md").exists()
+    assert (fake_home / ".gemini" / "skills" / "optogram" / "SKILL.md").exists()
 
-    # Codex preserves existing TOML keys and adds [mcp_servers.vidskim]
+    # Codex preserves existing TOML keys and adds [mcp_servers.optogram]
     codex_toml = (codex_dir / "config.toml").read_text(encoding="utf-8")
     assert 'model = "gpt-5"' in codex_toml
-    assert "[mcp_servers.vidskim]" in codex_toml
-    assert (codex_dir / "skills" / "vidskim" / "SKILL.md").exists()
+    assert "[mcp_servers.optogram]" in codex_toml
+    assert (codex_dir / "skills" / "optogram" / "SKILL.md").exists()
 
-    # Oh My Pi (omp) uses ~/.omp/agent/mcp.json (type=stdio) + ~/.omp/agent/skills/vidskim/SKILL.md
+    # Oh My Pi (omp) uses ~/.omp/agent/mcp.json (type=stdio) + ~/.omp/agent/skills/optogram/SKILL.md
     omp_cfg = json.loads((fake_home / ".omp" / "agent" / "mcp.json").read_text(encoding="utf-8"))
-    assert omp_cfg["mcpServers"]["vidskim"]["type"] == "stdio"
-    assert omp_cfg["mcpServers"]["vidskim"]["args"] == ["serve"]
-    assert (fake_home / ".omp" / "agent" / "skills" / "vidskim" / "SKILL.md").exists()
+    assert omp_cfg["mcpServers"]["optogram"]["type"] == "stdio"
+    assert omp_cfg["mcpServers"]["optogram"]["args"] == ["serve"]
+    assert (fake_home / ".omp" / "agent" / "skills" / "optogram" / "SKILL.md").exists()
 
     # Alias oh-my-pi resolves to omp
     alias_res = configure_agents(paths, ["oh-my-pi"], home=fake_home)
@@ -111,11 +143,11 @@ def test_configure_and_remove_all_harnesses_cleanly(tmp_path: Path):
     assert "omp" in alias_res["configured"]
 
     # pi & dsh get CLI-augmented SKILL.md pointing to portable launcher
-    pi_skill = (fake_home / ".pi" / "agent" / "skills" / "vidskim" / "SKILL.md").read_text(encoding="utf-8")
+    pi_skill = (fake_home / ".pi" / "agent" / "skills" / "optogram" / "SKILL.md").read_text(encoding="utf-8")
     assert "Direct CLI usage" in pi_skill
     assert str(paths.root) in pi_skill
-    assert (fake_home / ".agents" / "skills" / "vidskim" / "SKILL.md").exists()
-    assert (fake_home / ".config" / "dsh" / "skills" / "vidskim" / "SKILL.md").exists()
+    assert (fake_home / ".agents" / "skills" / "optogram" / "SKILL.md").exists()
+    assert (fake_home / ".config" / "dsh" / "skills" / "optogram" / "SKILL.md").exists()
 
     # Backups were created
     assert any((paths.root / "backups").iterdir())
@@ -131,10 +163,10 @@ def test_configure_and_remove_all_harnesses_cleanly(tmp_path: Path):
     assert list(claude_after["mcpServers"].keys()) == ["keep-me"]
     codex_after = (codex_dir / "config.toml").read_text(encoding="utf-8")
     assert 'model = "gpt-5"' in codex_after
-    assert "[mcp_servers.vidskim]" not in codex_after
-    assert not (fake_home / ".omp" / "agent" / "skills" / "vidskim" / "SKILL.md").exists()
-    assert not (fake_home / ".pi" / "agent" / "skills" / "vidskim" / "SKILL.md").exists()
-    assert not (fake_home / ".agents" / "skills" / "vidskim" / "SKILL.md").exists()
+    assert "[mcp_servers.optogram]" not in codex_after
+    assert not (fake_home / ".omp" / "agent" / "skills" / "optogram" / "SKILL.md").exists()
+    assert not (fake_home / ".pi" / "agent" / "skills" / "optogram" / "SKILL.md").exists()
+    assert not (fake_home / ".agents" / "skills" / "optogram" / "SKILL.md").exists()
 
 
 def test_manual_snippets_and_cli_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys):
@@ -142,26 +174,26 @@ def test_manual_snippets_and_cli_commands(tmp_path: Path, monkeypatch: pytest.Mo
     snippets = print_manual_snippets(paths)
     assert "mcpServers" in snippets["mcp_servers_json"]
     assert "opencode_plugin" in snippets
-    assert "[mcp_servers.vidskim]" in snippets["codex_toml"]
+    assert "[mcp_servers.optogram]" in snippets["codex_toml"]
 
-    from vidskim import __version__
+    from optogram import __version__
 
-    monkeypatch.setattr(sys, "argv", ["vidskim", "--root", str(paths.root), "version"])
+    monkeypatch.setattr(sys, "argv", ["optogram", "--root", str(paths.root), "version"])
     cli.main()
     assert capsys.readouterr().out.strip() == __version__
 
-    monkeypatch.setattr(sys, "argv", ["vidskim", "--root", str(paths.root), "tools"])
+    monkeypatch.setattr(sys, "argv", ["optogram", "--root", str(paths.root), "tools"])
     cli.main()
     tools_out = json.loads(capsys.readouterr().out)
     assert "search" in tools_out["tools"]
     assert "plan" in tools_out["tools"]
 
-    monkeypatch.setattr(sys, "argv", ["vidskim", "--root", str(paths.root), "setup", "--agent", "none"])
+    monkeypatch.setattr(sys, "argv", ["optogram", "--root", str(paths.root), "setup", "--agent", "none"])
     cli.main()
     setup_out = json.loads(capsys.readouterr().out)
     assert "mcp_servers_json" in setup_out
 
-    monkeypatch.setattr(sys, "argv", ["vidskim", "--root", str(paths.root), "jobs", "--session", "ses_cli"])
+    monkeypatch.setattr(sys, "argv", ["optogram", "--root", str(paths.root), "jobs", "--session", "ses_cli"])
     cli.main()
     jobs_out = json.loads(capsys.readouterr().out)
     assert jobs_out["jobs"] == []
@@ -173,7 +205,7 @@ def test_manual_snippets_and_cli_commands(tmp_path: Path, monkeypatch: pytest.Mo
         sys,
         "argv",
         [
-            "vidskim",
+            "optogram",
             "--root",
             str(paths.root),
             "setup",

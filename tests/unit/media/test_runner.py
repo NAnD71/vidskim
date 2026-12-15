@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from vidskim.media import WatchRunner, _format_time, _terminate_tree
-from vidskim.paths import Paths
+from optogram.media import WatchRunner, _format_time, _terminate_tree
+from optogram.paths import Paths
 
 
 @pytest.mark.asyncio
@@ -51,7 +51,7 @@ async def test_visual_window_prefers_section_download_and_skips_whisper(tmp_path
 
     monkeypatch.setattr(runner, "_download_section", download_section)
     monkeypatch.setattr(runner, "_exec", fake_exec)
-    monkeypatch.setattr("vidskim.media.asr.try_local_ocr", lambda frames: ["[f1] Blender Bake"])
+    monkeypatch.setattr("optogram.media.asr.try_local_ocr", lambda frames: ["[f1] Blender Bake"])
 
     result = await runner.read_window("https://example.com/video", 10, 30, 2)
     assert result["ok"] is True
@@ -94,7 +94,7 @@ async def test_visual_window_tops_up_with_single_uniform_pass_when_scene_sparse(
 
     monkeypatch.setattr(runner, "_download_section", download_section)
     monkeypatch.setattr(runner, "_exec", fake_exec)
-    monkeypatch.setattr("vidskim.media.asr.try_local_ocr", lambda frames: [])
+    monkeypatch.setattr("optogram.media.asr.try_local_ocr", lambda frames: [])
 
     result = await runner.read_window("https://example.com/static", 0, 40, 3)
     assert result["ok"] is True
@@ -132,9 +132,9 @@ async def test_scan_hard_subtitles_change_gates_and_deduplicates_ocr(tmp_path, m
 
     monkeypatch.setattr(runner, "_download_section", download_section)
     monkeypatch.setattr(runner, "_exec_bytes", fake_exec_bytes)
-    monkeypatch.setattr("vidskim.media.frames.PIL_AVAILABLE", False)
+    monkeypatch.setattr("optogram.media.frames.PIL_AVAILABLE", False)
     monkeypatch.setattr(
-        "vidskim.media.asr.ocr_roi_strips",
+        "optogram.media.asr.ocr_roi_strips",
         lambda gated, step_seconds=2.0: [
             {"from": gated[0]["timestamp"], "to": gated[0]["timestamp"] + 2.0, "content": "第一步打开设置"},
             {"from": gated[-1]["timestamp"], "to": gated[-1]["timestamp"] + 2.0, "content": "第二步点击保存"},
@@ -183,7 +183,7 @@ async def test_visual_window_applies_roi_crop_and_rejects_invalid_roi(tmp_path, 
 
     monkeypatch.setattr(runner, "_download_section", download_section)
     monkeypatch.setattr(runner, "_exec", fake_exec)
-    monkeypatch.setattr("vidskim.media.asr.try_local_ocr", lambda frames: [])
+    monkeypatch.setattr("optogram.media.asr.try_local_ocr", lambda frames: [])
 
     res = await runner.read_window("https://example.com/v", 0, 10, 2, roi="bottom_right")
     assert res["ok"] is True
@@ -192,7 +192,7 @@ async def test_visual_window_applies_roi_crop_and_rejects_invalid_roi(tmp_path, 
 
 
 def test_strip_persistent_ocr_watermarks_removes_static_overlays():
-    from vidskim.media.asr import strip_persistent_ocr_watermarks
+    from optogram.media.asr import strip_persistent_ocr_watermarks
 
     frames = [
         ["B站@69岁牢二次元", "原曲：MyGO!!!!", "第一句歌词"],
@@ -245,7 +245,7 @@ async def test_visual_window_refuses_silent_full_download_for_long_video(tmp_pat
 
 @pytest.mark.asyncio
 async def test_media_hd_downgrades_gracefully_and_member_media_is_session_isolated(tmp_path, monkeypatch):
-    from vidskim.bilibili.credentials import CredentialStore
+    from optogram.bilibili.credentials import CredentialStore
 
     paths = Paths.resolve(tmp_path)
     (paths.root / "bin").mkdir(parents=True, exist_ok=True)
@@ -310,7 +310,7 @@ async def test_media_hd_downgrades_gracefully_and_member_media_is_session_isolat
 
     monkeypatch.setattr(runner_priv, "_exec", fake_exec_member_audio)
     monkeypatch.setattr(
-        "vidskim.media.asr.transcribe_wav_local",
+        "optogram.media.asr.transcribe_wav_local",
         lambda wav, spec, offset, prompt, cancel_event=None: {
             "segments": [{"from": 0.0, "to": 5.0, "content": "充电专属内容"}],
             "language": "zh",
@@ -348,7 +348,7 @@ async def test_direct_transcription_supports_window_and_offsets_timestamps(tmp_p
     monkeypatch.setattr(runner, "_ensure_media", ensure_media)
     monkeypatch.setattr(runner, "_exec", fake_exec)
     monkeypatch.setattr(
-        "vidskim.media.asr.transcribe_wav_local",
+        "optogram.media.asr.transcribe_wav_local",
         lambda wav, spec, offset, prompt, cancel_event=None: {
             "segments": [{"from": 120.0, "to": 125.0, "content": "点击烘焙按钮"}],
             "language": "zh",
@@ -388,7 +388,7 @@ async def test_unavailable_transcript_is_an_error_not_success(tmp_path, monkeypa
     monkeypatch.setattr(runner, "_ensure_media", ensure_media)
     monkeypatch.setattr(runner, "_exec", fake_exec)
     monkeypatch.setattr(
-        "vidskim.media.asr.transcribe_wav_local",
+        "optogram.media.asr.transcribe_wav_local",
         lambda wav, spec, offset, prompt, cancel_event=None: {
             "segments": [],
             "language": None,
@@ -407,7 +407,7 @@ async def test_unavailable_transcript_is_an_error_not_success(tmp_path, monkeypa
 def test_timeout_termination_targets_the_process_tree(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "vidskim.media.downloader.subprocess.run",
+        "optogram.media.downloader.subprocess.run",
         lambda command, **kwargs: calls.append((command, kwargs)),
     )
     _terminate_tree(SimpleNamespace(returncode=None, pid=123))
@@ -418,7 +418,7 @@ def test_timeout_termination_targets_the_process_tree(monkeypatch):
 def test_timeout_termination_targets_the_posix_process_group(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "vidskim.media.downloader.os.killpg",
+        "optogram.media.downloader.os.killpg",
         lambda pid, sig: calls.append((pid, sig)),
     )
     _terminate_tree(SimpleNamespace(returncode=None, pid=123))
@@ -430,7 +430,7 @@ def test_timeout_termination_ignores_an_exited_process_group(monkeypatch):
     def exited(_pid, _sig):
         raise PermissionError
 
-    monkeypatch.setattr("vidskim.media.downloader.os.killpg", exited)
+    monkeypatch.setattr("optogram.media.downloader.os.killpg", exited)
     _terminate_tree(SimpleNamespace(returncode=None, pid=123))
 
 

@@ -1,4 +1,4 @@
-"""User-side update and runtime profile reconciliation for portable vidskim."""
+"""User-side update and runtime profile reconciliation for portable optogram."""
 
 from __future__ import annotations
 
@@ -149,7 +149,7 @@ def resolve_update_source(
         if candidate_path.exists():
             resolved = candidate_path.resolve()
             if not _is_local_source_dir(resolved):
-                raise ValueError(f"Directory does not look like a vidskim source checkout: {resolved}")
+                raise ValueError(f"Directory does not look like a optogram source checkout: {resolved}")
             git_info = detect_local_git_info(resolved)
             return {
                 "type": "local",
@@ -166,7 +166,7 @@ def resolve_update_source(
                 "commit": None,
             }
         raise ValueError(
-            f"Unsupported --from source '{raw}'. Provide a local vidskim directory or GitHub 'owner/repo'."
+            f"Unsupported --from source '{raw}'. Provide a local optogram directory or GitHub 'owner/repo'."
         )
 
     if recorded["type"] == "local" and recorded.get("localPath"):
@@ -210,13 +210,13 @@ def format_upgrade_command(
         repo = source.get("repo") or GITHUB_REPO
         env_prefix: list[str] = []
         if root_str:
-            env_prefix.append(f"$env:VIDSKIM_ROOT = {_ps_quote(root_str)}")
-        env_prefix.append(f"$env:VIDSKIM_PROFILE = {_ps_quote(profile)}")
-        env_prefix.append(f"$env:VIDSKIM_WHISPER_MODEL = {_ps_quote(whisper_model)}")
+            env_prefix.append(f"$env:OPTOGRAM_ROOT = {_ps_quote(root_str)}")
+        env_prefix.append(f"$env:OPTOGRAM_PROFILE = {_ps_quote(profile)}")
+        env_prefix.append(f"$env:OPTOGRAM_WHISPER_MODEL = {_ps_quote(whisper_model)}")
         if repo != GITHUB_REPO:
-            env_prefix.append(f"$env:VIDSKIM_REPO = {_ps_quote(repo)}")
+            env_prefix.append(f"$env:OPTOGRAM_REPO = {_ps_quote(repo)}")
         if version:
-            env_prefix.append(f"$env:VIDSKIM_VERSION = {_ps_quote(version)}")
+            env_prefix.append(f"$env:OPTOGRAM_VERSION = {_ps_quote(version)}")
         env_prefix.append(f"irm https://raw.githubusercontent.com/{repo}/main/scripts/install.ps1 | iex")
         return "; ".join(env_prefix)
 
@@ -233,7 +233,7 @@ def format_upgrade_command(
         args = ["--root", shlex.quote(root_str), *args]
     if version:
         args += ["--version", shlex.quote(version)]
-    env_vars = f"VIDSKIM_REPO={shlex.quote(repo)} " if repo != GITHUB_REPO else ""
+    env_vars = f"OPTOGRAM_REPO={shlex.quote(repo)} " if repo != GITHUB_REPO else ""
     return f"{env_vars}curl -fsSL https://raw.githubusercontent.com/{repo}/main/scripts/install.sh | bash -s -- {' '.join(args)}"
 
 
@@ -243,7 +243,7 @@ def check_for_update(
     repo: str | None = None,
     from_source: str | None = None,
 ) -> dict[str, Any]:
-    """Check local checkout / GitHub Releases for a newer vidskim version."""
+    """Check local checkout / GitHub Releases for a newer optogram version."""
     import httpx
 
     state = load_state(paths) if paths is not None else {}
@@ -278,11 +278,11 @@ def check_for_update(
         result["local_commit"] = local_commit
         if local_commit and installed_commit and local_commit != installed_commit:
             result["update_available"] = True
-            result["message"] = f"Local checkout is at {local_commit} (installed: {installed_commit}). Run `vidskim update` to apply."
+            result["message"] = f"Local checkout is at {local_commit} (installed: {installed_commit}). Run `optogram update` to apply."
         elif local_commit and not installed_commit:
-            result["message"] = f"Local checkout is at {local_commit}. Run `vidskim update` to sync and record commit."
+            result["message"] = f"Local checkout is at {local_commit}. Run `optogram update` to sync and record commit."
         else:
-            result["message"] = "Local checkout matches the installed commit (run `vidskim update --pull` to pull latest changes)."
+            result["message"] = "Local checkout matches the installed commit (run `optogram update --pull` to pull latest changes)."
         return result
 
     target_repo = str(source.get("repo") or GITHUB_REPO)
@@ -293,11 +293,11 @@ def check_for_update(
                 url,
                 headers={
                     "Accept": "application/vnd.github+json",
-                    "User-Agent": f"vidskim/{__version__}",
+                    "User-Agent": f"optogram/{__version__}",
                 },
             )
         if resp.status_code == 404:
-            result["message"] = "No GitHub Release published yet; run `vidskim update` to install from main branch."
+            result["message"] = "No GitHub Release published yet; run `optogram update` to install from main branch."
             return result
         resp.raise_for_status()
         payload = resp.json()
@@ -337,7 +337,7 @@ def _download_remote_installer(paths: Paths, repo: str, ref: str) -> Path:
     with httpx.Client(timeout=20.0, follow_redirects=True) as client:
         for url in urls:
             try:
-                resp = client.get(url, headers={"User-Agent": f"vidskim/{__version__}"})
+                resp = client.get(url, headers={"User-Agent": f"optogram/{__version__}"})
                 resp.raise_for_status()
                 dest.write_bytes(resp.content)
                 if os.name != "nt":
@@ -397,7 +397,7 @@ def _build_installer_args(
 
 
 def _stage_windows_handoff(paths: Paths, installer_path: Path, installer_args: list[str], source: dict[str, Any]) -> Path:
-    """Write a one-shot PowerShell handoff script executed by vidskim.cmd after Python exits."""
+    """Write a one-shot PowerShell handoff script executed by optogram.cmd after Python exits."""
     handoff = paths.temp / "pending-update.ps1"
     paths.temp.mkdir(parents=True, exist_ok=True)
     # PowerShell parameter names (e.g. -Root, -SkipDoctor) must stay unquoted; only values are quoted.
@@ -407,7 +407,7 @@ def _stage_windows_handoff(paths: Paths, installer_path: Path, installer_args: l
     ]
     env_lines: list[str] = []
     if source.get("type") == "github" and source.get("repo"):
-        env_lines.append(f"$env:VIDSKIM_REPO = {_ps_quote(str(source['repo']))}")
+        env_lines.append(f"$env:OPTOGRAM_REPO = {_ps_quote(str(source['repo']))}")
     script_lines = [
         "$ErrorActionPreference = 'Stop'",
         *env_lines,
@@ -503,8 +503,8 @@ def perform_update(
 
     if sys.platform == "win32":
         handoff = _stage_windows_handoff(paths, installer_path, installer_args, source)
-        if os.environ.get("VIDSKIM_LAUNCHER") == "1":
-            # vidskim.cmd will run pending-update.ps1 synchronously right after python.exe exits,
+        if os.environ.get("OPTOGRAM_LAUNCHER") == "1":
+            # optogram.cmd will run pending-update.ps1 synchronously right after python.exe exits,
             # guaranteeing zero file locks on runtime/venv/Scripts/python.exe.
             plan["status"] = "handoff"
             plan["handoff_script"] = str(handoff)
@@ -525,7 +525,7 @@ def perform_update(
     # On Linux/macOS, exec replaces this Python process in-place cleanly with zero file lock issues.
     env = os.environ.copy()
     if source.get("type") == "github" and source.get("repo"):
-        env["VIDSKIM_REPO"] = str(source["repo"])
+        env["OPTOGRAM_REPO"] = str(source["repo"])
     os.execvpe("bash", ["bash", str(installer_path), *installer_args], env)
     return plan  # pragma: no cover - unreachable after execvpe
 
@@ -570,7 +570,7 @@ def perform_uninstall(
         os_temp = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir())
         if (os_temp / "Temp").is_dir():
             os_temp = os_temp / "Temp"
-        handoff = os_temp / f"vidskim-uninstall-{os.getpid()}.ps1"
+        handoff = os_temp / f"optogram-uninstall-{os.getpid()}.ps1"
         formatted_args = " ".join(
             a if (a.startswith("-") and a[1:].isalnum()) else _ps_quote(a) for a in args
         )
@@ -582,7 +582,7 @@ def perform_uninstall(
             "exit $LASTEXITCODE",
         ]
         handoff.write_text("\r\n".join(script_lines) + "\r\n", encoding="utf-8")
-        if os.environ.get("VIDSKIM_LAUNCHER") == "1":
+        if os.environ.get("OPTOGRAM_LAUNCHER") == "1":
             pointer = paths.temp / "pending-handoff.txt"
             paths.temp.mkdir(parents=True, exist_ok=True)
             pointer.write_text(str(handoff), encoding="utf-8")

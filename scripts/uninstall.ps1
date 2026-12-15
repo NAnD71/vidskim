@@ -7,23 +7,23 @@ $ErrorActionPreference = "Stop"
 $Root = [IO.Path]::GetFullPath((Split-Path -Parent $MyInvocation.MyCommand.Path))
 $statePath = Join-Path $Root "install-state.json"
 if (-not (Test-Path $statePath)) {
-    throw "This directory is not a vidskim portable installation: $Root"
+    throw "This directory is not a optogram portable installation: $Root"
 }
 if (-not $Yes) {
-    $answer = Read-Host "Delete vidskim, all sessions, credentials, models and caches under '$Root'? Type DELETE to continue"
+    $answer = Read-Host "Delete optogram, all sessions, credentials, models and caches under '$Root'? Type DELETE to continue"
     if ($answer -ne "DELETE") {
         Write-Output "Uninstall cancelled"
         return
     }
 }
 $state = Get-Content -Raw $statePath | ConvertFrom-Json
-$launcher = Join-Path $Root "vidskim.cmd"
+$launcher = Join-Path $Root "optogram.cmd"
 if ((Test-Path $launcher) -and $state.harnessConfigs) {
     try {
-        $env:VIDSKIM_REAL_HOME = $env:USERPROFILE
+        $env:OPTOGRAM_REAL_HOME = $env:USERPROFILE
         & $launcher setup --remove | Out-Null
     } catch {
-        Write-Warning "Could not run 'vidskim setup --remove'; falling back to direct config cleanup."
+        Write-Warning "Could not run 'optogram setup --remove'; falling back to direct config cleanup."
     }
 }
 $pluginPath = Join-Path $Root "app\integrations\opencode"
@@ -38,7 +38,7 @@ foreach ($configPath in @($state.openCodeConfigs)) {
             $config | ConvertTo-Json -Depth 30 | Set-Content -Path $configPath -Encoding utf8
         }
     } catch {
-        Write-Warning "Could not edit '$configPath'. Remove the vidskim plugin entry manually: $($_.Exception.Message)"
+        Write-Warning "Could not edit '$configPath'. Remove the optogram plugin entry manually: $($_.Exception.Message)"
     }
 }
 
@@ -66,4 +66,4 @@ for ($attempt = 0; $attempt -lt 6; $attempt++) {
 if (Test-Path $Root) {
     throw "Some files remain locked under $Root. Close processes using that directory and retry. $lastError"
 }
-Write-Output "vidskim and all portable data were removed from $Root"
+Write-Output "optogram and all portable data were removed from $Root"

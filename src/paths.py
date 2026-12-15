@@ -14,14 +14,14 @@ def executable_name(name: str) -> str:
 
 
 def _root_from_environment() -> Path:
-    configured = os.environ.get("VIDSKIM_HOME")
+    configured = os.environ.get("OPTOGRAM_HOME")
     if configured:
         return Path(configured).expanduser().resolve()
-    return (APP_DIR / ".vidskim-dev").resolve()
+    return (APP_DIR / ".optogram-dev").resolve()
 
 
 def normalize_session_id(session_id: str | None) -> str:
-    raw = session_id if (session_id is not None and session_id.strip()) else os.environ.get("VIDSKIM_SESSION_ID")
+    raw = session_id if (session_id is not None and session_id.strip()) else os.environ.get("OPTOGRAM_SESSION_ID")
     return (raw or "default").strip() or "default"
 
 
@@ -60,7 +60,11 @@ class Paths:
 
     @property
     def database(self) -> Path:
-        return self.data / "vidskim.db"
+        # Keep the old database and its SQLite sidecars together during in-place upgrades.
+        legacy = self.data / "vidskim.db"
+        if legacy.is_file() and not (self.data / "optogram.db").exists():
+            return legacy
+        return self.data / "optogram.db"
 
     @property
     def sessions(self) -> Path:
@@ -145,7 +149,7 @@ class Paths:
         return any(repo_dir.glob("snapshots/*/model.bin"))
 
     def default_whisper_model(self) -> str:
-        configured = os.environ.get("VIDSKIM_WHISPER_MODEL")
+        configured = os.environ.get("OPTOGRAM_WHISPER_MODEL")
         if configured and configured != "none":
             return configured
         state_file = self.root / "install-state.json"
@@ -169,8 +173,8 @@ class Paths:
         env = dict(os.environ)
         env.update(
             {
-                "VIDSKIM_HOME": str(self.root),
-                "VIDSKIM_WHISPER_MODEL": self.default_whisper_model(),
+                "OPTOGRAM_HOME": str(self.root),
+                "OPTOGRAM_WHISPER_MODEL": self.default_whisper_model(),
                 "PYTHONUTF8": "1",
                 "PYTHONIOENCODING": "utf-8",
                 "PYTHONPYCACHEPREFIX": str(self.cache / "pyc"),

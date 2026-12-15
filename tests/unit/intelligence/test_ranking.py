@@ -1,8 +1,8 @@
 import pytest
 
-from vidskim.intelligence import ranking
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
+from optogram.intelligence import ranking
+from optogram.paths import Paths
+from optogram.service import OptogramService
 
 
 def test_mmr_remembers_similarity_to_earlier_selections():
@@ -123,7 +123,7 @@ class SearchClient:
 
 @pytest.mark.asyncio
 async def test_search_returns_ranked_candidates_depth_hints_and_partial_failures(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     monkeypatch.setattr(service, "_client", lambda session_id: SearchClient())
     result = await service.search(
         "AI workflow",
@@ -211,7 +211,7 @@ async def test_howto_search_demotes_off_topic_high_play_repost(tmp_path, monkeyp
                 ),
             ]
 
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     monkeypatch.setattr(service, "_client", lambda session_id: TutorialClient())
     result = await service.search(
         "Claude Code 教程",
@@ -303,7 +303,7 @@ async def test_fact_check_ranking_separates_primary_analysis_slop_and_short_crea
                 ),
             ]
 
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     monkeypatch.setattr(service, "_client", lambda session_id: FactCheckClient())
     result = await service.search(
         "黎曼猜想 Claude 解决",
@@ -358,7 +358,7 @@ async def test_multi_term_chinese_query_penalizes_partial_topic_drift(tmp_path, 
                 ),
             ]
 
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     monkeypatch.setattr(service, "_client", lambda session_id: DriftClient())
     result = await service.search(
         "本地部署 大模型 显卡 对比 推荐",
@@ -371,7 +371,7 @@ async def test_multi_term_chinese_query_penalizes_partial_topic_drift(tmp_path, 
 
 
 def test_pool_stats_and_lexicographic_comment_clues():
-    from vidskim.intelligence.ranking import extract_comment_clues, pool_stats
+    from optogram.intelligence.ranking import extract_comment_clues, pool_stats
 
     pool = [
         {"_rrf": 0.02, "play_count": 10000, "favorites_count": 200},
@@ -398,7 +398,7 @@ def test_pool_stats_and_lexicographic_comment_clues():
 
 
 def test_bilingual_ranking_lexicons_and_word_boundaries():
-    from vidskim.intelligence.ranking import (
+    from optogram.intelligence.ranking import (
         detect_clickbait,
         extract_comment_clues,
         infer_intent,
@@ -422,7 +422,7 @@ def test_bilingual_ranking_lexicons_and_word_boundaries():
     assert en_clues["comment_slop_flag"] is True
     assert len(en_clues["clues"]) == 2
 
-    from vidskim.intelligence.ranking import extract_links
+    from optogram.intelligence.ranking import extract_links
 
     for url in (
         "https://arxiv.org/abs/2501.00001",

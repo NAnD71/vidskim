@@ -69,10 +69,10 @@ class ModelConfig:
         config = self._config()
         key = read_secret(self.paths.vision_key_file).decode("utf-8")
         return {
-            "VIDSKIM_VISION_API_KEY": key,
-            "VIDSKIM_VISION_BASE_URL": config["base_url"],
-            "VIDSKIM_VISION_MODEL": config["model"],
-            "VIDSKIM_VISION_STRONG_MODEL": config["strong_model"],
+            "OPTOGRAM_VISION_API_KEY": key,
+            "OPTOGRAM_VISION_BASE_URL": config["base_url"],
+            "OPTOGRAM_VISION_MODEL": config["model"],
+            "OPTOGRAM_VISION_STRONG_MODEL": config["strong_model"],
         }
 
     def clear(self) -> bool:

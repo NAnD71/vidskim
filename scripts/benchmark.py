@@ -1,4 +1,4 @@
-"""Live & offline closed-loop evaluation benchmark for vidskim.
+"""Live & offline closed-loop evaluation benchmark for optogram.
 
 Usage:
     # Deterministic offline closed-loop eval (topic chapters, FTS5 recall, coverage honesty, Video IR, token budget)
@@ -24,11 +24,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from vidskim.intelligence import ranking
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
-from vidskim.service.formatting import format_published_date
-from vidskim.service.usage import count_tokens_real
+from optogram.intelligence import ranking
+from optogram.paths import Paths
+from optogram.service import OptogramService
+from optogram.service.formatting import format_published_date
+from optogram.service.usage import count_tokens_real
 
 BENCHMARK_QUERIES: list[tuple[str, str, str, list[str]]] = [
     # howto (5)
@@ -310,7 +310,7 @@ async def run_benchmark(
     snapshot_cases: list[dict[str, Any]] = []
     tokenizer_name = "unknown"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-        svc = VidSkimService(Paths.resolve(Path(td)))
+        svc = OptogramService(Paths.resolve(Path(td)))
         orig_client_factory = svc._client
         recorded_channels: dict[str, list[dict[str, Any]]] = {}
 
@@ -489,7 +489,7 @@ async def run_replay_eval(
     cases = list(snapshot.get("cases") or [])
     rows: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-        svc = VidSkimService(Paths.resolve(Path(td)))
+        svc = OptogramService(Paths.resolve(Path(td)))
         active_channels: dict[str, list[dict[str, Any]]] = {}
 
         class _SnapshotClient:
@@ -1022,7 +1022,7 @@ async def run_offline_eval() -> dict[str, Any]:
     """Deterministic closed-loop evaluation across core video IR & retrieval gates (zero network)."""
     checks: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-        svc = VidSkimService(Paths.resolve(Path(td)))
+        svc = OptogramService(Paths.resolve(Path(td)))
         sid = "eval_offline"
 
         # 15-min multi-topic tech deep-dive (3 distinct topics @ 0s, 300s, 600s)
@@ -1156,7 +1156,7 @@ async def run_offline_eval() -> dict[str, Any]:
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Run vidskim closed-loop evaluation benchmark")
+    parser = argparse.ArgumentParser(description="Run optogram closed-loop evaluation benchmark")
     parser.add_argument(
         "--mode",
         choices=("offline", "live", "replay", "ablation", "all"),

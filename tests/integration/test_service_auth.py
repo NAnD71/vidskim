@@ -1,15 +1,15 @@
 import pytest
 from fakes import FakeClient
 
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
+from optogram.paths import Paths
+from optogram.service import OptogramService
 
 
 @pytest.mark.asyncio
 async def test_public_video_cache_reuses_content_across_sessions_while_isolating_notes(
     tmp_path, monkeypatch
 ):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     metadata_calls = 0
 
     class CountingClient(FakeClient):
@@ -39,7 +39,7 @@ async def test_public_video_cache_reuses_content_across_sessions_while_isolating
 async def test_auto_subtitle_uses_credential_only_for_subtitles_not_metadata_or_comments(
     tmp_path, monkeypatch
 ):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     fake = FakeClient()
     monkeypatch.setattr(service, "_client", lambda session_id: fake)
     monkeypatch.setattr(service.credentials, "auto_subtitle_enabled", lambda: True)
@@ -54,7 +54,7 @@ async def test_auto_subtitle_uses_credential_only_for_subtitles_not_metadata_or_
 async def test_cooldown_does_not_pollute_public_cache_and_auto_subtitle_is_cached(
     tmp_path, monkeypatch
 ):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     transcript_calls = 0
 
     class CooldownThenOkClient(FakeClient):
@@ -92,7 +92,7 @@ async def test_cooldown_does_not_pollute_public_cache_and_auto_subtitle_is_cache
 
 @pytest.mark.asyncio
 async def test_multi_page_cooldown_retry_preserves_page_number(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     transcript_calls = 0
 
     class MultiPageClient(FakeClient):
@@ -134,7 +134,7 @@ async def test_multi_page_cooldown_retry_preserves_page_number(tmp_path, monkeyp
 
 @pytest.mark.asyncio
 async def test_member_exclusive_video_never_writes_public_cache_and_empty_search_warns(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
 
     class PrivateAndEmptyClient(FakeClient):
         async def metadata(self, bvid, page, allow_credential, session_id):
@@ -158,14 +158,14 @@ async def test_member_exclusive_video_never_writes_public_cache_and_empty_search
 
 @pytest.mark.asyncio
 async def test_expired_credential_triggers_qr_relogin_once_and_rearms_after_refresh(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     qr_calls: list[int] = []
 
     def fake_start_qr(_paths):
         qr_calls.append(1)
         return f"http://127.0.0.1:9999/qr-{len(qr_calls)}"
 
-    monkeypatch.setattr("vidskim.bilibili.start_qr_login_background", fake_start_qr)
+    monkeypatch.setattr("optogram.bilibili.start_qr_login_background", fake_start_qr)
 
     # Valid cookie: no QR prompt
     service.credentials.set_cookie("SESSDATA=valid1; DedeUserID=7")
@@ -188,7 +188,7 @@ async def test_expired_credential_triggers_qr_relogin_once_and_rearms_after_refr
 
 @pytest.mark.asyncio
 async def test_search_probes_stay_strictly_anonymous_even_with_all_scopes_enabled(tmp_path, monkeypatch):
-    service = VidSkimService(Paths.resolve(tmp_path))
+    service = OptogramService(Paths.resolve(tmp_path))
     service.credentials.set_cookie("SESSDATA=valid; DedeUserID=7")
     service.credentials.set_scopes(
         {"subtitle": True, "member_media": True, "comments": True, "media_hd": True, "search_fallback": True}

@@ -51,7 +51,7 @@ def analyze_videoshot_sprites(
 ) -> dict[str, Any]:
     """Analyze sprite sheets into visual transition peaks and bottom-band activity.
 
-    Returns a compact summary suitable for zero-download planning (`vidskim_plan`)
+    Returns a compact summary suitable for zero-download planning (`optogram_plan`)
     and topic-boundary fusion.
     """
     if not PIL_AVAILABLE or not sprites:

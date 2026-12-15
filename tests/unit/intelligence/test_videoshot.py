@@ -4,8 +4,8 @@ import io
 
 import pytest
 
-from vidskim.intelligence.planner import build_evidence_plan
-from vidskim.intelligence.videoshot import analyze_videoshot_sprites
+from optogram.intelligence.planner import build_evidence_plan
+from optogram.intelligence.videoshot import analyze_videoshot_sprites
 
 
 def _make_sprite_sheet(patterns: list[str], cols: int = 4, rows: int = 2, tile_w: int = 80, tile_h: int = 45) -> bytes:

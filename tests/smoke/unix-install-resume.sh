@@ -4,7 +4,7 @@ set -eu
 set -o pipefail
 
 SOURCE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BASE="$(mktemp -d "${TMPDIR:-/tmp}/vidskim-resume.XXXXXX")"
+BASE="$(mktemp -d "${TMPDIR:-/tmp}/optogram-resume.XXXXXX")"
 ROOT="$BASE/root"
 FAKE_BIN="$BASE/fake-bin"
 OUTPUT="$BASE/second-run.log"

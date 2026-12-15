@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
-from vidskim.store import Store
+from optogram.paths import Paths
+from optogram.service import OptogramService
+from optogram.store import Store
 
 # Ensure `from fakes import ...` works regardless of pytest rootdir invocation
 TESTS_DIR = str(Path(__file__).resolve().parent)
@@ -28,8 +28,8 @@ def store(paths: Paths) -> Store:
 
 
 @pytest.fixture
-def service(paths: Paths) -> VidSkimService:
-    return VidSkimService(paths)
+def service(paths: Paths) -> OptogramService:
+    return OptogramService(paths)
 
 
 @pytest.fixture(autouse=True)

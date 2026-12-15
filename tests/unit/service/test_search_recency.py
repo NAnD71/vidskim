@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from fakes import FakeClient
 
-from vidskim.paths import Paths
-from vidskim.service import VidSkimService
-from vidskim.service.formatting import format_published_date
+from optogram.paths import Paths
+from optogram.service import OptogramService
+from optogram.service.formatting import format_published_date
 
 
 class RecencyFakeClient(FakeClient):
@@ -78,7 +78,7 @@ async def test_rrf_counts_each_video_once_per_retrieval_list(service, monkeypatc
 @pytest.mark.asyncio
 async def test_explicit_recency_adds_pubdate_channel_and_filters_stale_videos(tmp_path: Path):
     now = time.time()
-    svc = VidSkimService(Paths.resolve(tmp_path))
+    svc = OptogramService(Paths.resolve(tmp_path))
     client = RecencyFakeClient(now)
     svc._client = lambda _sid: client  # type: ignore[method-assign]
 

@@ -11,6 +11,7 @@ build/
 
 # Local development and runtime state
 opencode.json
+.optogram-dev/
 .vidskim-dev/
 .plugin-test-root/
 *.dpapi

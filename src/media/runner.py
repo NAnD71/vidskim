@@ -304,7 +304,7 @@ class WatchRunner(MediaDownloaderMixin):
             if result["downsampled"] and span > 180:
                 result["hint"] = (
                     "Window was uniformly downsampled to cap OCR load; for >180s full-video speech without public subtitles, "
-                    "prefer kind='transcribe' or vidskim_process(depth='transcript')."
+                    "prefer kind='transcribe' or optogram_process(depth='transcript')."
                 )
             return result
         except TimeoutError as error:

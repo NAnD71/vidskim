@@ -3,8 +3,8 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "vidskim"
-version = "0.1.5"
+name = "optogram"
+version = "0.1.6"
 description = "Token-frugal, session-scoped Bilibili & YouTube video evidence MCP and CLI for AI coding agents"
 readme = "README.md"
 license = "MIT"
@@ -19,9 +19,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/NAnD71/vidskim"
-Repository = "https://github.com/NAnD71/vidskim"
-Issues = "https://github.com/NAnD71/vidskim/issues"
+Homepage = "https://github.com/NAnD71/optogram"
+Repository = "https://github.com/NAnD71/optogram"
+Issues = "https://github.com/NAnD71/optogram/issues"
 
 [project.optional-dependencies]
 core = [
@@ -44,23 +44,23 @@ dev = [
 ]
 
 [project.scripts]
-vidskim = "vidskim.cli:main"
+optogram = "optogram.cli:main"
 
 [tool.setuptools]
-package-dir = { "vidskim" = "src" }
+package-dir = { "optogram" = "src" }
 packages = [
-  "vidskim",
-  "vidskim.bilibili",
-  "vidskim.intelligence",
-  "vidskim.media",
-  "vidskim.providers",
-  "vidskim.service",
-  "vidskim.setup",
-  "vidskim.store",
+  "optogram",
+  "optogram.bilibili",
+  "optogram.intelligence",
+  "optogram.media",
+  "optogram.providers",
+  "optogram.service",
+  "optogram.setup",
+  "optogram.store",
 ]
 
 [tool.setuptools.package-data]
-"vidskim.intelligence" = ["lexicons/*.json"]
+"optogram.intelligence" = ["lexicons/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -76,4 +76,4 @@ select = ["E", "F", "W", "I", "UP", "B"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["vidskim"]
+known-first-party = ["optogram"]

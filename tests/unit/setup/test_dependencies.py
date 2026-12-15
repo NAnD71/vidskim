@@ -7,8 +7,8 @@ import zipfile
 import httpx
 import pytest
 
-from vidskim.paths import Paths, executable_name
-from vidskim.setup.dependencies import (
+from optogram.paths import Paths, executable_name
+from optogram.setup.dependencies import (
     _download_ffmpeg,
     _download_resumable,
     _unix_ffmpeg_target,
@@ -39,8 +39,8 @@ def test_dependency_repair_uses_only_portable_bootstraps(tmp_path, monkeypatch):
         calls.append("yt-dlp")
         return create(executable_name("yt-dlp")), "test-portable"
 
-    monkeypatch.setattr("vidskim.setup.dependencies._ensure_ffmpeg", ffmpeg)
-    monkeypatch.setattr("vidskim.setup.dependencies._ensure_yt_dlp", ytdlp)
+    monkeypatch.setattr("optogram.setup.dependencies._ensure_ffmpeg", ffmpeg)
+    monkeypatch.setattr("optogram.setup.dependencies._ensure_yt_dlp", ytdlp)
 
     result = repair_dependencies(paths)
     assert result["method"] == "portable-copy-or-resumable-download"
@@ -80,7 +80,7 @@ def test_resumable_download_keeps_partial_data_after_disconnect(tmp_path, monkey
         assert headers["Range"] == "bytes=3-"
         return Response(206, [b"def"])
 
-    monkeypatch.setattr("vidskim.setup.dependencies.httpx.stream", stream)
+    monkeypatch.setattr("optogram.setup.dependencies.httpx.stream", stream)
     destination = tmp_path / "archive.zip"
     _download_resumable("https://example.com/archive.zip", destination)
     assert destination.read_bytes() == b"abcdef"
@@ -97,8 +97,8 @@ def test_resumable_download_keeps_partial_data_after_disconnect(tmp_path, monkey
     ],
 )
 def test_unix_ffmpeg_targets(monkeypatch, system, machine, expected):
-    monkeypatch.setattr("vidskim.setup.dependencies.sys.platform", system)
-    monkeypatch.setattr("vidskim.setup.dependencies.platform.machine", lambda: machine)
+    monkeypatch.setattr("optogram.setup.dependencies.sys.platform", system)
+    monkeypatch.setattr("optogram.setup.dependencies.platform.machine", lambda: machine)
     assert _unix_ffmpeg_target() == expected
 
 
@@ -112,8 +112,8 @@ def test_unix_ffmpeg_targets(monkeypatch, system, machine, expected):
     ],
 )
 def test_ytdlp_uses_native_standalone_binaries(monkeypatch, system, machine, filename):
-    monkeypatch.setattr("vidskim.setup.dependencies.sys.platform", system)
-    monkeypatch.setattr("vidskim.setup.dependencies.platform.machine", lambda: machine)
+    monkeypatch.setattr("optogram.setup.dependencies.sys.platform", system)
+    monkeypatch.setattr("optogram.setup.dependencies.platform.machine", lambda: machine)
     assert _ytdlp_url().endswith(f"/{filename}")
 
 
@@ -121,8 +121,8 @@ def test_ytdlp_uses_native_standalone_binaries(monkeypatch, system, machine, fil
 @pytest.mark.parametrize("system", ["linux", "darwin"])
 def test_unix_ffmpeg_archives_extract_both_executables(tmp_path, monkeypatch, system):
     downloads = []
-    monkeypatch.setattr("vidskim.setup.dependencies.sys.platform", system)
-    monkeypatch.setattr("vidskim.setup.dependencies.platform.machine", lambda: "x86_64")
+    monkeypatch.setattr("optogram.setup.dependencies.sys.platform", system)
+    monkeypatch.setattr("optogram.setup.dependencies.platform.machine", lambda: "x86_64")
 
     def fake_download(url, destination, **_kwargs):
         downloads.append(url)
@@ -137,7 +137,7 @@ def test_unix_ffmpeg_archives_extract_both_executables(tmp_path, monkeypatch, sy
             with zipfile.ZipFile(destination, "w") as archive:
                 archive.writestr(name, b"portable")
 
-    monkeypatch.setattr("vidskim.setup.dependencies._download_resumable", fake_download)
+    monkeypatch.setattr("optogram.setup.dependencies._download_resumable", fake_download)
     ffmpeg, ffprobe = _download_ffmpeg(tmp_path)
     assert ffmpeg.name == "ffmpeg"
     assert ffprobe.name == "ffprobe"
@@ -156,7 +156,7 @@ def test_unix_ffmpeg_archives_extract_both_executables(tmp_path, monkeypatch, sy
 def test_ytdlp_sha256_verification_accepts_match_and_rejects_tampered(tmp_path, monkeypatch):
     import hashlib
 
-    from vidskim.setup.dependencies import _parse_checksum_manifest, _verify_ytdlp_checksum
+    from optogram.setup.dependencies import _parse_checksum_manifest, _verify_ytdlp_checksum
 
     binary = tmp_path / "yt-dlp.exe"
     binary.write_bytes(b"authentic-ytdlp-binary")
@@ -173,7 +173,7 @@ def test_ytdlp_sha256_verification_accepts_match_and_rejects_tampered(tmp_path, 
         def raise_for_status(self):
             return None
 
-    monkeypatch.setattr("vidskim.setup.dependencies.httpx.get", lambda *a, **kw: FakeResp(manifest))
+    monkeypatch.setattr("optogram.setup.dependencies.httpx.get", lambda *a, **kw: FakeResp(manifest))
     _verify_ytdlp_checksum(binary, "yt-dlp.exe")
     assert binary.exists()
 
